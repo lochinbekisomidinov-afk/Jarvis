@@ -26,6 +26,8 @@ const SAYTLAR = [
            border:1px solid #ff8a1f; background:#000; color:#ffd3a1; }
   #yozma input { flex:1; min-width:0; }
   #kalitTugma { background:none; border:0; color:#a87a4a; font-size:14px; cursor:pointer; }
+  #havolalar a[href^="tel:"] { background:#1faa59; color:#fff; font-size:22px; font-weight:700;
+           padding:16px 28px; border-radius:99px; text-decoration:none; }
   #katta { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
            pointer-events:none; font:700 min(24vw,220px) system-ui,sans-serif; color:#fff;
            text-shadow:0 0 30px #ff7a00, 0 0 70px #ff7a00; opacity:0; transition:opacity .4s; }
@@ -327,7 +329,8 @@ async function aiSora(savol) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
             `Sening isming Jarvis, ovozli yordamchisan. Foydalanuvchi: ${ismOl() || "noma'lum"}. ` +
-            "Faqat o'zbek tilida (lotin yozuvida), 1-3 qisqa gap bilan, belgilarsiz oddiy matnda javob ber." }] },
+            "Faqat o'zbek tilida (lotin yozuvida), 1-3 qisqa gap bilan, belgilarsiz oddiy matnda javob ber. " +
+            "Sen telefonda hech qanday amal bajara olmaysan: qo'ng'iroq qildim yoki bajardim dema." }] },
           contents: [...tarix, savolQismi]
         })
       });
@@ -392,10 +395,11 @@ function telefonBuyrugi(t) {
   const xarita = t.match(/xarita(?:dan|da)\s+(.+?)\s+(?:qidir|izla|ko'rsat|top)/);
   if (/chiroq/.test(t) && /o'chir/.test(t)) chiroq(false);
   else if (/chiroq(ni)?\s+yoq/.test(t)) chiroq(true);
-  else if (/qo'ng'iroq|tel qil/.test(t)) {
+  else if (/q[ou]'?ng'?iroq|telefon qil|tel qil/.test(t)) {
     const raqam = (t.match(/\+?\d[\d\s()-]*/)?.[0] || '').replace(/[^\d+]/g, '');
     if (raqam.length < 3) gapir("Raqamni ham ayting.");
-    else tugmaChiqar(`📞 ${raqam} ga qo'ng'iroq`, 'tel:' + raqam, 'Tugmani bosing.');
+    else tugmaChiqar(`📞 ${raqam} ga qo'ng'iroq`, 'tel:' + raqam, "Qo'ng'iroq qilish uchun yashil tugmani bosing.");
+      location.href = 'tel:' + raqam; // brauzer ruxsat bersa, raqam terish oynasi o'zi ochiladi
   }
   else if (xarita) tugmaChiqar('🗺 Xaritani ochish',
     'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(xarita[1]), 'Tugmani bosing.');
