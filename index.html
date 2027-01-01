@@ -36,7 +36,10 @@ if (window.Android) {
   };
   Object.defineProperty(window, 'speechSynthesis', { value: tts });
   window.__gapTugadi = () => { const u = tts.joriy; tts.speaking = false; tts.joriy = null; u?.onend?.(); };
-  addEventListener('DOMContentLoaded', () => document.getElementById('fonTugma').hidden = false);
+  addEventListener('DOMContentLoaded', () => {
+    document.getElementById('fonTugma').hidden = false;
+    try { Android.kalit(localStorage.getItem('geminiKalit') || ''); } catch {}
+  });
   window.open = url => { Android.och(url); return {}; };
 }
 </script>
@@ -336,6 +339,7 @@ kalitTugma.addEventListener('click', () => {
   if (k === null) return;
   try {
     localStorage.setItem('geminiKalit', k.trim());
+    window.Android?.kalit(k.trim());
     matn.textContent = k.trim() ? 'Kalit saqlandi. Endi savol bering.' : "Kalit o'chirildi.";
   } catch { matn.textContent = "Bu brauzer kalitni saqlay olmadi."; }
 });
@@ -462,6 +466,10 @@ function telefonBuyrugi(t) {
 function buyruq(gap) {
   const t = gap.toLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
   const ism = t.match(/ismim\s+([a-z'а-яёўқғҳ-]+)/);
+  if (window.Android) {
+    const j = Android.buyruq(gap);
+    if (j !== '-') { if (j) gapir(j); return; }
+  }
   if (telefonBuyrugi(t)) return;
   const qidiruv = t.match(QIDIR);
   if (qidiruv) {

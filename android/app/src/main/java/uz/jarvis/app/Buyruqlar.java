@@ -1,0 +1,138 @@
+package uz.jarvis.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ResolveInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.net.Uri;
+import java.util.*;
+import java.util.regex.*;
+
+// Telefonda bajariladigan buyruqlar: ilova ichida ham, suzuvchi panelda ham bir xil
+final class Buyruqlar {
+    static String tozala(String gap) {
+        return gap.toLowerCase()
+                .replaceAll("[‘’ʻʼ`´]", "'")
+                .replaceAll("[\"“”«».,!?]", "")
+                .replaceAll("yutub|yutup|you tube", "youtube")
+                .replaceAll("^\\s*(jarvis|jarvus|djarvis|жарвис|джарвис)\\s*", "")
+                .trim();
+    }
+
+    private static Matcher top(String t, String qolip) {
+        Matcher m = Pattern.compile(qolip).matcher(t);
+        return m.find() ? m : null;
+    }
+
+    // Javob matnini qaytaradi; bu telefon buyrug'i bo'lmasa null
+    static String bajar(Context x, Xizmat xz, String gap) {
+        String t = tozala(gap);
+        Matcher m;
+
+        if (t.contains("chiroq")) return chiroq(x, !t.contains("o'chir"));
+
+        if ((m = top(t, "^(.+?)(?:ga|ka|qa)\\s+(?:q[ou]'?ng'?iroq|telefon|tel)\\b")) != null)
+            return Telefon.kontakt(x, m.group(1));
+        if (top(t, "q[ou]'?ng'?iroq|telefon qil|tel qil") != null) {
+            String raqam = t.replaceAll("[^0-9+]", "");
+            return raqam.length() >= 3 ? Telefon.qongiroq(x, raqam, raqam + " raqami")
+                    : "Kimga qo'ng'iroq qilay? Ism yoki raqam ayting.";
+        }
+
+        // "sardorga telegramdan yoz", "telegramda sardorga salom deb yoz", "aliga sms yoz salom"
+        if (top(t, "\\b(yoz|xabar)") != null) {
+            boolean telegram = t.contains("telegram");
+            boolean sms = !telegram && t.contains("sms");
+            String s = t.replaceAll("\\btelegram\\S*(\\s+orqali)?", " ").replaceAll("\\s+", " ").trim();
+            if ((m = top(s, "^(.+?)(?:ga|ka|qa)\\s+(.*)$")) != null
+                    && top(m.group(2), "\\b(yoz|xabar)") != null) {
+                String matn = m.group(2)
+                        .replaceAll("\\b(sms|deb)\\b", " ")
+                        .replaceAll("\\bxabar\\s+(yoz|yubor)\\S*", " ")
+                        .replaceFirst("\\byoz(ib)?\\b(\\s+(yubor|qo'y))?", " ")
+                        .replaceAll("\\s+", " ").trim();
+                if (!matn.isEmpty()) matn = matn.substring(0, 1).toUpperCase() + matn.substring(1);
+                return sms ? sms(x, m.group(1), matn) : telegram(x, xz, m.group(1), matn);
+            }
+        }
+
+        if (t.matches("yubor(ish)?|jo'nat(ish)?")) {
+            if (xz == null) return FON_KERAK;
+            return xz.yubor() ? "Yuborildi." : "Yuborish tugmasini topmadim.";
+        }
+        if (t.equals("orqaga") || t.equals("uyga") || t.equals("bosh ekran") || t.equals("oxirgi ilovalar")
+                || t.startsWith("bildirishnoma") || t.matches("(pastga|tepaga|yuqoriga)( sur)?")
+                || t.startsWith("yoz ") || t.matches(".+\\s+bos$")) {
+            if (xz == null) return FON_KERAK;
+            return xz.ekran(t);
+        }
+
+        if ((m = top(t, "^(.+?)(?:ni)?\\s+och(ib ber)?$")) != null) return ilovaOch(x, m.group(1));
+        return null;
+    }
+
+    private static final String FON_KERAK = "Buning uchun avval orqa fon rejimini yoqing.";
+
+    static boolean ochish(Context x, Intent i) {
+        try {
+            x.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String chiroq(Context x, boolean yoq) {
+        try {
+            CameraManager c = x.getSystemService(CameraManager.class);
+            for (String id : c.getCameraIdList()) {
+                if (Boolean.TRUE.equals(c.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                    c.setTorchMode(id, yoq);
+                    return yoq ? "Chiroq yoqildi." : "Chiroq o'chirildi.";
+                }
+            }
+        } catch (Exception ignored) {}
+        return "Chiroqni boshqara olmadim.";
+    }
+
+    private static String telegram(Context x, Xizmat xz, String ism, String matn) {
+        List<String[]> k = Telefon.qidir(x, ism);
+        if (k.size() == 1) {
+            String raqam = k.get(0)[1].replaceAll("[^0-9]", "");
+            if (raqam.length() == 9) raqam = "998" + raqam;
+            String url = "tg://resolve?phone=" + raqam + (matn.isEmpty() ? "" : "&text=" + Uri.encode(matn));
+            if (!ochish(x, new Intent(Intent.ACTION_VIEW, Uri.parse(url)))) return "Telegram topilmadi.";
+            return k.get(0)[0] + (matn.isEmpty() ? " bilan suhbat ochildi. Endi: yoz, deb matnni ayting."
+                    : "ga xabar tayyor. Tekshirib, yubor deng.");
+        }
+        // kontakt topilmadi yoki bir nechta: Telegram qidiruvini ochamiz, odamni o'zingiz tanlaysiz
+        if (xz == null) return ism + " kontaktlarda aniq topilmadi.";
+        if (!ochish(x, x.getPackageManager().getLaunchIntentForPackage("org.telegram.messenger")))
+            return "Telegram topilmadi.";
+        xz.telegramQidir(ism);
+        return "Telegramda " + ism + "ni qidiryapman. Kerakli odamni o'zingiz tanlang.";
+    }
+
+    private static String sms(Context x, String ism, String matn) {
+        List<String[]> k = Telefon.qidir(x, ism);
+        if (k.size() != 1) return ism + " kontaktlarda aniq topilmadi.";
+        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", k.get(0)[1], null))
+                .putExtra("sms_body", matn);
+        return ochish(x, i) ? k.get(0)[0] + "ga SMS tayyor." : "SMS ilovasini ocha olmadim.";
+    }
+
+    private static String ilovaOch(Context x, String nom) {
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        String tanlangan = null;
+        for (ResolveInfo r : x.getPackageManager().queryIntentActivities(q, 0)) {
+            String l = r.loadLabel(x.getPackageManager()).toString().toLowerCase().replaceAll("[‘’ʻʼ`´]", "'");
+            if (l.equals(nom)) { tanlangan = r.activityInfo.packageName; break; }
+            if (l.startsWith(nom) && tanlangan == null) tanlangan = r.activityInfo.packageName;
+        }
+        if (tanlangan == null) return nom + " ilovasi topilmadi.";
+        return ochish(x, x.getPackageManager().getLaunchIntentForPackage(tanlangan))
+                ? nom + " ochilyapti." : nom + "ni ocha olmadim.";
+    }
+}

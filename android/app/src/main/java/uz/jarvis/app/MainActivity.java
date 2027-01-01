@@ -136,6 +136,13 @@ public class MainActivity extends Activity {
             return Telefon.qongiroq(MainActivity.this, raqam, raqam + " raqami");
         }
         @JavascriptInterface public String kontakt(String ism) { return Telefon.kontakt(MainActivity.this, ism); }
+        @JavascriptInterface public String buyruq(String gap) {
+            String r = Buyruqlar.bajar(MainActivity.this, Xizmat.joriy, gap);
+            return r == null ? "-" : r;
+        }
+        @JavascriptInterface public void kalit(String k) {
+            getSharedPreferences("jarvis", MODE_PRIVATE).edit().putString("kalit", k).apply();
+        }
         @JavascriptInterface public void orqaFon() {
             runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         }

@@ -17,6 +17,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Imzo kalitini saqlash
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-imzo-1
       - name: Sahifani ilovaga qo'shish
         run: mkdir -p android/app/src/main/assets && cp index.html android/app/src/main/assets/
       - name: APK yasash

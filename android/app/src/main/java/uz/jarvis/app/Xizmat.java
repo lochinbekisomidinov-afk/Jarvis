@@ -3,9 +3,11 @@ package uz.jarvis.app;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
-import android.content.pm.ResolveInfo;
+import android.graphics.Color;
 import android.graphics.Path;
-import android.media.AudioManager;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,45 +15,44 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.util.DisplayMetrics;
+import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.Toast;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.regex.*;
 
-// Orqa fonda tinglaydi. Faqat "Jarvis" so'zi bor gapni bajaradi.
+// Ilovadan chiqqanda ekran chetida panel. Mikrofon FAQAT tugma bosilganda ishlaydi.
 public class Xizmat extends AccessibilityService {
-    private static Xizmat joriy;
+    static Xizmat joriy;
     private static boolean ochiq = false;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private SpeechRecognizer sr;
     private TextToSpeech tts;
-    private boolean toxtatilgan = false, gapiryapti = false;
-    private final Runnable boshla = this::eshit;
+    private WindowManager wm;
+    private WindowManager.LayoutParams joy;
+    private LinearLayout panel, tugmalar;
+    private TextView pufak, holat;
+    private final Runnable yashir = () -> { if (holat != null) holat.setVisibility(View.GONE); };
 
     static void ilovaOchiq(boolean x) {
         ochiq = x;
         if (joriy == null) return;
-        if (x) { joriy.toxtatilgan = false; joriy.tozala(); }
-        else joriy.keyin(800);
+        if (x) { joriy.tozala(); joriy.panelOl(); }
+        else joriy.panelQoy();
     }
 
     @Override protected void onServiceConnected() {
         joriy = this;
+        wm = getSystemService(WindowManager.class);
         tts = new TextToSpeech(this, s -> {
-            if (s != TextToSpeech.SUCCESS) return;
-            if (tts.setLanguage(new Locale("uz", "UZ")) < 0) tts.setLanguage(new Locale("tr", "TR"));
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
-                @Override public void onDone(String id) { h.post(() -> { gapiryapti = false; keyin(500); }); }
-                @Override public void onError(String id) { onDone(id); }
-            });
+            if (s == TextToSpeech.SUCCESS && tts.setLanguage(new Locale("uz", "UZ")) < 0)
+                tts.setLanguage(new Locale("tr", "TR"));
         });
-        keyin(1000);
+        if (!ochiq) panelQoy();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
@@ -60,111 +61,201 @@ public class Xizmat extends AccessibilityService {
     @Override public boolean onUnbind(Intent i) {
         joriy = null;
         tozala();
+        panelOl();
         if (tts != null) tts.shutdown();
         return false;
     }
 
-    private void keyin(long ms) {
-        h.removeCallbacks(boshla);
-        h.postDelayed(boshla, ms);
+    // ---------- Panel ----------
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private GradientDrawable fon(int rang) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(rang);
+        g.setCornerRadius(dp(28));
+        g.setStroke(dp(1), 0xFFFF8A1F);
+        return g;
     }
 
+    private TextView tugma(String belgi, Runnable ish) {
+        TextView v = new TextView(this);
+        v.setText(belgi);
+        v.setTextSize(22);
+        v.setTextColor(Color.WHITE);
+        v.setGravity(Gravity.CENTER);
+        v.setBackground(fon(0xEE111111));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(52), dp(52));
+        p.topMargin = dp(6);
+        v.setLayoutParams(p);
+        if (ish != null) v.setOnClickListener(a -> ish.run());
+        return v;
+    }
+
+    private void panelQoy() {
+        if (panel != null || wm == null) return;
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.END);
+
+        holat = new TextView(this);
+        holat.setTextColor(0xFFFFD3A1);
+        holat.setTextSize(14);
+        holat.setMaxWidth(dp(230));
+        holat.setPadding(dp(12), dp(8), dp(12), dp(8));
+        holat.setBackground(fon(0xEE000000));
+        holat.setVisibility(View.GONE);
+
+        tugmalar = new LinearLayout(this);
+        tugmalar.setOrientation(LinearLayout.VERTICAL);
+        tugmalar.setVisibility(View.GONE);
+        tugmalar.addView(tugma("🎤", this::eshit));
+        tugmalar.addView(tugma("➤", () -> korsat(yubor() ? "Yuborildi." : "Yuborish tugmasini topmadim.")));
+        tugmalar.addView(tugma("←", () -> performGlobalAction(GLOBAL_ACTION_BACK)));
+        tugmalar.addView(tugma("🏠", () -> performGlobalAction(GLOBAL_ACTION_HOME)));
+        tugmalar.addView(tugma("⤢", () -> Buyruqlar.ochish(this, new Intent(this, MainActivity.class))));
+
+        pufak = tugma("J", null);
+        pufak.setTextColor(0xFFFF8A1F);
+        pufak.setOnTouchListener(new View.OnTouchListener() {
+            float x0, y0; int bx, by; boolean surildi;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x0 = e.getRawX(); y0 = e.getRawY(); bx = joy.x; by = joy.y; surildi = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+                        if (Math.abs(dx) + Math.abs(dy) > dp(10)) surildi = true;
+                        if (surildi && panel != null) {
+                            joy.x = bx - (int) dx; joy.y = by + (int) dy;
+                            wm.updateViewLayout(panel, joy);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!surildi) tugmalar.setVisibility(
+                                tugmalar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        panel.addView(holat);
+        panel.addView(pufak);
+        panel.addView(tugmalar);
+
+        joy = new WindowManager.LayoutParams(-2, -2,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        joy.gravity = Gravity.TOP | Gravity.END;
+        joy.x = dp(4);
+        joy.y = dp(160);
+        wm.addView(panel, joy);
+    }
+
+    private void panelOl() {
+        h.removeCallbacks(yashir);
+        if (panel != null) wm.removeView(panel);
+        panel = null;
+        holat = null;
+    }
+
+    private void korsat(String m) {
+        if (holat == null) return;
+        holat.setText(m);
+        holat.setVisibility(View.VISIBLE);
+        h.removeCallbacks(yashir);
+        h.postDelayed(yashir, 7000);
+    }
+
+    // ---------- Tinglash va javob ----------
     private void tozala() {
-        h.removeCallbacks(boshla);
         if (sr != null) { sr.destroy(); sr = null; }
+        if (pufak != null) pufak.setText("J");
     }
 
     private void eshit() {
         tozala();
-        if (ochiq || toxtatilgan || gapiryapti || !SpeechRecognizer.isRecognitionAvailable(this)) return;
+        if (tts != null) tts.stop();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { korsat("Nutqni tanish xizmati topilmadi."); return; }
         sr = SpeechRecognizer.createSpeechRecognizer(this);
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onResults(Bundle b) {
                 ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                keyin(400);
-                if (r != null && !r.isEmpty()) bajar(r.get(0));
+                tozala();
+                if (r != null && !r.isEmpty()) buyruq(r.get(0));
             }
-            @Override public void onError(int e) {
-                keyin(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? 400 : 4000);
+            @Override public void onPartialResults(Bundle b) {
+                ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (r != null && !r.isEmpty()) korsat(r.get(0));
             }
-            @Override public void onReadyForSpeech(Bundle b) {}
+            @Override public void onError(int e) { tozala(); korsat("Eshitmadim. Mikrofonni qayta bosing."); }
+            @Override public void onReadyForSpeech(Bundle b) { korsat("Gapiring..."); }
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float v) {}
             @Override public void onBufferReceived(byte[] b) {}
             @Override public void onEndOfSpeech() {}
-            @Override public void onPartialResults(Bundle b) {}
             @Override public void onEvent(int t, Bundle b) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
-        // signal ovozini qisqa vaqtga o'chiramiz (musiqa chalinayotgan bo'lsa tegmaymiz)
-        AudioManager a = getSystemService(AudioManager.class);
-        if (!a.isMusicActive()) {
-            a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
-            h.postDelayed(() -> a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0), 700);
-        }
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        pufak.setText("●");
         sr.startListening(i);
     }
 
-    private void ayt(String m) {
-        Toast.makeText(this, "Jarvis: " + m, Toast.LENGTH_SHORT).show();
-        gapiryapti = true;
-        tozala();
-        getSystemService(AudioManager.class)
-                .adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
-        if (tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j") != TextToSpeech.SUCCESS) {
-            gapiryapti = false;
-            keyin(500);
+    private void javob(String m) {
+        korsat(m);
+        if (tts != null) tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j");
+    }
+
+    private void buyruq(String gap) {
+        String r = Buyruqlar.bajar(this, this, gap);
+        if (r != null) { if (!r.isEmpty()) javob(r); return; }
+        String t = Buyruqlar.tozala(gap);
+        if (t.isEmpty()) javob("Labbay!");
+        else if (t.contains("soat") && t.matches(".*(necha|nechi|qancha).*"))
+            javob("Hozir soat " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
+        else if (t.matches("youtube\\S*\\s+.+\\s+(qidir|izla).*")) {
+            String q = t.replaceFirst("^youtube\\S*\\s+", "").replaceFirst("\\s+(qidir|izla).*", "");
+            Buyruqlar.ochish(this, new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))));
+        } else {
+            korsat("O'ylayapman...");
+            String kalit = getSharedPreferences("jarvis", MODE_PRIVATE).getString("kalit", "");
+            new Thread(() -> { String j = AI.sora(kalit, gap); h.post(() -> javob(j)); }).start();
         }
     }
 
-    private static final Pattern NOM = Pattern.compile("(?:jarvis|jarvus|djarvis|жарвис|джарвис)[\\s,.!]*(.*)");
-
-    private static String top(String t, String qolip) {
-        Matcher m = Pattern.compile(qolip).matcher(t);
-        return m.find() ? m.group(1).trim() : null;
+    // ---------- Ekrandagi amallar ----------
+    String ekran(String t) {
+        if (t.equals("orqaga")) performGlobalAction(GLOBAL_ACTION_BACK);
+        else if (t.equals("uyga") || t.equals("bosh ekran")) performGlobalAction(GLOBAL_ACTION_HOME);
+        else if (t.equals("oxirgi ilovalar")) performGlobalAction(GLOBAL_ACTION_RECENTS);
+        else if (t.startsWith("bildirishnoma")) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+        else if (t.startsWith("pastga")) sur(true);
+        else if (t.startsWith("tepaga") || t.startsWith("yuqoriga")) sur(false);
+        else if (t.startsWith("yoz ")) return yoz(t.substring(4)) ? "Yozdim." : "Avval yozish joyini bosing.";
+        else {
+            String nima = t.replaceFirst("(ni)?\\s+bos$", "");
+            if (!bosMatn(nima)) return nima + " topilmadi.";
+        }
+        return "";
     }
 
-    private void bajar(String gap) {
-        String t = gap.toLowerCase().replaceAll("[‘’ʻʼ`´]", "'");
-        Matcher m = NOM.matcher(t);
-        if (!m.find()) return;
-        String b = m.group(1).trim(), x;
-        if (b.isEmpty()) ayt("Labbay!");
-        else if (b.matches("(to'xta|uxla).*")) { toxtatilgan = true; ayt("To'xtadim. Ilovani ochsangiz, yana eshitaman."); }
-        else if (b.contains("orqaga")) performGlobalAction(GLOBAL_ACTION_BACK);
-        else if (b.contains("bosh ekran") || b.contains("uyga")) performGlobalAction(GLOBAL_ACTION_HOME);
-        else if (b.contains("oxirgi ilovalar")) performGlobalAction(GLOBAL_ACTION_RECENTS);
-        else if (b.contains("bildirishnoma")) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
-        else if (b.startsWith("pastga")) sur(true);
-        else if (b.startsWith("tepaga") || b.startsWith("yuqoriga")) sur(false);
-        else if (b.contains("soat")) ayt("Hozir soat " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
-        else if ((x = top(b, "^(.+?)(?:ga|ka|qa)\\s+(?:q[ou]'?ng'?iroq|telefon|tel)")) != null) ayt(Telefon.kontakt(this, x));
-        else if (b.matches("yubor(ish)?")) {
-            if (!bosMatn("send") && !bosMatn("yuborish") && !bosMatn("отправить")) ayt("Yuborish tugmasini topmadim.");
-        }
-        else if ((x = top(b, "^yoz\\s+(.+)")) != null) yoz(x);
-        else if ((x = top(b, "^(.+?)(?:ni)?\\s+och$")) != null) ilovaOch(x);
-        else if ((x = top(b, "^(.+?)(?:ni)?\\s+bos$")) != null) {
-            if (!bosMatn(x)) ayt(x + " topilmadi.");
-        }
-        else ayt("Tushunmadim.");
+    boolean yubor() {
+        return bosMatn("send") || bosMatn("yuborish") || bosMatn("jo'natish") || bosMatn("отправить");
     }
 
-    private void ilovaOch(String nom) {
-        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        for (ResolveInfo r : getPackageManager().queryIntentActivities(q, 0)) {
-            String l = r.loadLabel(getPackageManager()).toString().toLowerCase();
-            if (l.equals(nom) || l.startsWith(nom)) {
-                Intent i = getPackageManager().getLaunchIntentForPackage(r.activityInfo.packageName);
-                if (i != null) { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            }
-        }
-        ayt(nom + " ilovasi topilmadi.");
+    // Telegram ochilgach qidiruvni bosib ismni yozadi. Odamni foydalanuvchi tanlaydi.
+    void telegramQidir(String ism) {
+        h.postDelayed(() -> {
+            if (bosMatn("search") || bosMatn("qidirish") || bosMatn("поиск"))
+                h.postDelayed(() -> yoz(ism), 900);
+        }, 1800);
     }
 
-    // ekrandagi matni yoki tavsifi mos kelgan joyni bosadi
     private boolean bosMatn(String matn) {
         AccessibilityNodeInfo n = qidir(getRootInActiveWindow(), matn, true);
         if (n == null) n = qidir(getRootInActiveWindow(), matn, false);
@@ -176,7 +267,7 @@ public class Xizmat extends AccessibilityService {
         if (n == null) return null;
         for (CharSequence c : new CharSequence[]{n.getText(), n.getContentDescription()}) {
             if (c == null || !n.isVisibleToUser()) continue;
-            String s = c.toString().toLowerCase();
+            String s = c.toString().toLowerCase().replaceAll("[‘’ʻʼ`´]", "'");
             if (aniq ? s.equals(matn) : s.contains(matn)) return n;
         }
         for (int i = 0; i < n.getChildCount(); i++) {
@@ -186,14 +277,26 @@ public class Xizmat extends AccessibilityService {
         return null;
     }
 
-    private void yoz(String matn) {
+    private AccessibilityNodeInfo yozishJoyi(AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        if (n.isEditable() && n.isVisibleToUser() && !n.isPassword()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo t = yozishJoyi(n.getChild(i));
+            if (t != null) return t;
+        }
+        return null;
+    }
+
+    private boolean yoz(String matn) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         AccessibilityNodeInfo n = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-        if (n == null || !n.isEditable() || n.isPassword()) { ayt("Avval yozish joyini bosing."); return; }
+        if (n != null && n.isPassword()) return false;
+        if (n == null || !n.isEditable()) n = yozishJoyi(root);
+        if (n == null || matn.isEmpty()) return false;
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
                 matn.substring(0, 1).toUpperCase() + matn.substring(1));
-        n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+        return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
     }
 
     private void sur(boolean pastga) {

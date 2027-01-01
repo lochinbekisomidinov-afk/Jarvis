@@ -22,24 +22,37 @@ final class Telefon {
         }
     }
 
+    // {ism, raqam} ro'yxati; aniq mos ism bo'lsa faqat o'sha
+    static List<String[]> qidir(Context x, String ism) {
+        Map<String, String> topildi = new LinkedHashMap<>();
+        if (x.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+            Uri u = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(ism));
+            try (Cursor c = x.getContentResolver().query(u,
+                    new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
+                while (c != null && c.moveToNext()) {
+                    String nom = c.getString(0), raqam = c.getString(1);
+                    if (nom.equalsIgnoreCase(ism))
+                        return Collections.singletonList(new String[]{nom, raqam});
+                    topildi.put(nom, raqam);
+                }
+            }
+        }
+        List<String[]> r = new ArrayList<>();
+        for (Map.Entry<String, String> e : topildi.entrySet()) r.add(new String[]{e.getKey(), e.getValue()});
+        return r;
+    }
+
     static String kontakt(Context x, String ism) {
         if (x.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             return "Kontaktlarga ruxsat berilmagan.";
-        Map<String, String> topildi = new LinkedHashMap<>();
-        Uri u = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(ism));
-        try (Cursor c = x.getContentResolver().query(u,
-                new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
-            while (c != null && c.moveToNext()) {
-                String nom = c.getString(0), raqam = c.getString(1);
-                if (nom.equalsIgnoreCase(ism)) return qongiroq(x, raqam, nom);
-                topildi.put(nom, raqam);
-            }
-        }
-        if (topildi.isEmpty()) return ism + " kontaktlarda topilmadi.";
+        List<String[]> k = qidir(x, ism);
+        if (k.isEmpty()) return ism + " kontaktlarda topilmadi.";
         // noto'g'ri odamga qo'ng'iroq qilmaslik uchun
-        if (topildi.size() > 1) return "Bir nechta kontakt topildi: "
-                + String.join(", ", topildi.keySet()) + ". To'liq ismini ayting.";
-        Map.Entry<String, String> e = topildi.entrySet().iterator().next();
-        return qongiroq(x, e.getValue(), e.getKey());
+        if (k.size() > 1) {
+            List<String> nomlar = new ArrayList<>();
+            for (String[] a : k) nomlar.add(a[0]);
+            return "Bir nechta kontakt topildi: " + String.join(", ", nomlar) + ". To'liq ismini ayting.";
+        }
+        return qongiroq(x, k.get(0)[1], k.get(0)[0]);
     }
 }
