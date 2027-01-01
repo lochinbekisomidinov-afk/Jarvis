@@ -30,6 +30,10 @@ final class Buyruqlar {
         String t = tozala(gap);
         Matcher m;
 
+        // "nima qila olasan", "qo'lingdan nimalar keladi"
+        if (top(t, "nima\\S*\\s+qila ol|qo'ling\\S*\\s+nima|nima\\S*\\s+.*qo'ling") != null)
+            return "Men bajara olaman: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman.";
+
         if (t.contains("chiroq")) return chiroq(x, !t.contains("o'chir"));
 
         if ((m = top(t, "^(.+?)(?:ga|ka|qa)\\s+(?:q[ou]'?ng'?iroq|telefon|tel)\\b")) != null)

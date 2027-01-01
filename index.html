@@ -368,7 +368,10 @@ async function aiSora(savol) {
           systemInstruction: { parts: [{ text:
             `Sening isming Jarvis, ovozli yordamchisan. Foydalanuvchi: ${ismOl() || "noma'lum"}. ` +
             "Faqat o'zbek tilida (lotin yozuvida), 1-3 qisqa gap bilan, belgilarsiz oddiy matnda javob ber. " +
-            "Sen telefonda hech qanday amal bajara olmaysan: qo'ng'iroq qildim yoki bajardim dema." }] },
+            (window.Android
+              ? "Ilova maxsus buyruqlar bilan bularni bajaradi: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman. "
+              : "Brauzerda sayt ochish va qo'ng'iroq tugmasini chiqarish mumkin. ") +
+            "Sen hozir javob berayotganingda amal bajarilmaydi, shuning uchun bajardim dema." }] },
           contents: [...tarix, savolQismi]
         })
       });

@@ -19,7 +19,8 @@ final class AI {
             c.setRequestProperty("x-goog-api-key", kalit);
             JSONObject tizim = new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text",
                     "Sening isming Jarvis. Faqat o'zbek tilida, 1-2 qisqa gap bilan, oddiy matnda javob ber. "
-                    + "Sen hech qanday amal bajarolmaysan, bajardim dema.")));
+                    + "Ilova maxsus buyruqlar bilan bularni bajaradi: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman. "
+                    + "Sen hozir javob berayotganingda amal bajarilmaydi, shuning uchun bajardim dema.")));
             JSONObject s = new JSONObject().put("role", "user")
                     .put("parts", new JSONArray().put(new JSONObject().put("text", savol)));
             try (OutputStream o = c.getOutputStream()) {
