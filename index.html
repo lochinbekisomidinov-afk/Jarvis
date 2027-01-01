@@ -11,6 +11,34 @@ const SAYTLAR = [
 ];
 // ==================================================================
 </script>
+<script>
+// Android ilovasi ichida: brauzerda yo'q imkoniyatlarni ilovaning o'zi beradi
+if (window.Android) {
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() { window.__sr = this; Android.eshit(); }
+    abort() { if (window.__sr === this) { window.__sr = null; Android.toxta(); } }
+  };
+  window.__natija = (gap, yakuniy) => {
+    const r = [{ transcript: gap }]; r.isFinal = yakuniy;
+    window.__sr?.onresult?.({ results: [r] });
+  };
+  window.__tugadi = xato => {
+    const s = window.__sr;
+    if (xato) s?.onerror?.({ error: xato });
+    s?.onend?.();
+  };
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  const tts = {
+    speaking: false, pending: false, joriy: null,
+    getVoices: () => [{ lang: Android.ovozTili() }],
+    speak(u) { this.joriy = u; this.speaking = true; Android.gapir(u.text); },
+    cancel() { this.speaking = false; this.joriy = null; Android.jim(); }
+  };
+  Object.defineProperty(window, 'speechSynthesis', { value: tts });
+  window.__gapTugadi = () => { const u = tts.joriy; tts.speaking = false; tts.joriy = null; u?.onend?.(); };
+  window.open = url => { Android.och(url); return {}; };
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jarvis</title>
 <style>
@@ -407,6 +435,14 @@ function telefonBuyrugi(t) {
   }
   else if (/chiroq/.test(t) && /o'chir/.test(t)) chiroq(false);
   else if (/chiroq(ni)?\s+yoq/.test(t)) chiroq(true);
+  else if (window.Android && /q[ou]'?ng'?iroq|telefon qil|tel qil/.test(t)) {
+    const raqam = (t.match(/\+?\d[\d\s()-]*/)?.[0] || '').replace(/[^\d+]/g, '');
+    const ism = t.match(/([a-z'а-яёўқғҳ ]+?)(?:ga|ka|qa)\s+(?:q[ou]'?ng'?iroq|telefon|tel)/)?.[1]
+      ?.replace(/^\s*jarvis\s+/, '').trim();
+    if (raqam.length >= 3) gapir(Android.qongiroq(raqam));
+    else if (ism) gapir(Android.kontakt(ism));
+    else gapir('Kimga qilay? Ism yoki raqam ayting.');
+  }
   else if (/q[ou]'?ng'?iroq|telefon qil|tel qil/.test(t)) {
     const raqam = (t.match(/\+?\d[\d\s()-]*/)?.[0] || '').replace(/[^\d+]/g, '');
     if (raqam.length < 3) gapir("Raqamni ham ayting.");
