@@ -393,7 +393,19 @@ async function chiroq(yoq) {
 
 function telefonBuyrugi(t) {
   const xarita = t.match(/xarita(?:dan|da)\s+(.+?)\s+(?:qidir|izla|ko'rsat|top)/);
-  if (/chiroq/.test(t) && /o'chir/.test(t)) chiroq(false);
+  // "sardorga yoz salom" yoki "sardorga salom deb yoz"
+  const ISMGA = "([a-z'а-яёўқғҳ]+?)(?:ga|ka|qa)\\s+";
+  const yoz1 = t.match(new RegExp(ISMGA + "(?:deb\\s+)?(?:yoz|xabar yubor)\\s+(.+)"));
+  const yoz2 = t.match(new RegExp(ISMGA + "(.+?)\\s+deb\\s+(?:yoz|xabar yubor)"));
+  const yoz = yoz2 || yoz1;
+  if (yoz) {
+    const kimga = yoz[1][0].toUpperCase() + yoz[1].slice(1);
+    let xabar = yoz[2].replace(/["“”«».]/g, '').trim();
+    xabar = xabar.charAt(0).toUpperCase() + xabar.slice(1);
+    tugmaChiqar(`✈️ ${kimga}ga: ${xabar}`, 'tg://msg?text=' + encodeURIComponent(xabar),
+      `Xabar tayyor. Tugmani bosing, ${kimga}ni tanlab yuboring.`);
+  }
+  else if (/chiroq/.test(t) && /o'chir/.test(t)) chiroq(false);
   else if (/chiroq(ni)?\s+yoq/.test(t)) chiroq(true);
   else if (/q[ou]'?ng'?iroq|telefon qil|tel qil/.test(t)) {
     const raqam = (t.match(/\+?\d[\d\s()-]*/)?.[0] || '').replace(/[^\d+]/g, '');
