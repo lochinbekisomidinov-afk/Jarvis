@@ -359,9 +359,56 @@ async function aiSora(savol) {
     (javob ? '' : ` [Xato ${holat}: ${sabab.slice(0, 160)}]`);
 }
 
+// ---------- Telefon buyruqlari ----------
+// Brauzer ilovalarni o'zi ocholmasligi mumkin: shuning uchun bosiladigan tugma chiqaramiz
+function tugmaChiqar(nom, url, javob) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.textContent = nom;
+  if (url.startsWith('https:')) { a.target = '_blank'; a.rel = 'noopener'; }
+  a.onclick = () => setTimeout(() => a.remove(), 500);
+  havolalar.replaceChildren(a);
+  gapir(javob);
+}
+
+let chiroqOqimi = null;
+async function chiroq(yoq) {
+  chiroqOqimi?.getTracks().forEach(t => t.stop());
+  chiroqOqimi = null;
+  if (!yoq) { gapir("Chiroq o'chirildi."); return; }
+  try {
+    chiroqOqimi = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    await chiroqOqimi.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: true }] });
+    if (!chiroqOqimi.getVideoTracks()[0].getSettings().torch) throw new Error('torch');
+    gapir('Chiroq yoqildi.');
+  } catch {
+    chiroqOqimi?.getTracks().forEach(t => t.stop());
+    chiroqOqimi = null;
+    gapir("Chiroqni yoqa olmadim.");
+  }
+}
+
+function telefonBuyrugi(t) {
+  const xarita = t.match(/xarita(?:dan|da)\s+(.+?)\s+(?:qidir|izla|ko'rsat|top)/);
+  if (/chiroq/.test(t) && /o'chir/.test(t)) chiroq(false);
+  else if (/chiroq(ni)?\s+yoq/.test(t)) chiroq(true);
+  else if (/qo'ng'iroq|tel qil/.test(t)) {
+    const raqam = (t.match(/\+?\d[\d\s()-]*/)?.[0] || '').replace(/[^\d+]/g, '');
+    if (raqam.length < 3) gapir("Raqamni ham ayting.");
+    else tugmaChiqar(`📞 ${raqam} ga qo'ng'iroq`, 'tel:' + raqam, 'Tugmani bosing.');
+  }
+  else if (xarita) tugmaChiqar('🗺 Xaritani ochish',
+    'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(xarita[1]), 'Tugmani bosing.');
+  else if (/telegram(ni)?\s+och/.test(t)) tugmaChiqar('✈️ Telegramni ochish', 'tg://resolve?domain=telegram', 'Tugmani bosing.');
+  else if (/instagram(ni)?\s+och/.test(t)) tugmaChiqar('📷 Instagramni ochish', 'https://www.instagram.com/', 'Tugmani bosing.');
+  else return false;
+  return true;
+}
+
 function buyruq(gap) {
   const t = gap.toLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
   const ism = t.match(/ismim\s+([a-z'а-яёўқғҳ-]+)/);
+  if (telefonBuyrugi(t)) return;
   const qidiruv = t.match(QIDIR);
   if (qidiruv) {
     const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(qidiruv[1]);
