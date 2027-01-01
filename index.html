@@ -181,6 +181,7 @@ function toxtat(xabar) {
   navbat++;
   gapiryapti = false;
   clearTimeout(kutish);
+  clearTimeout(jimlik);
   TTS?.cancel();
   tanish?.abort();
   oqim?.getTracks().forEach(t => t.stop());
@@ -298,7 +299,18 @@ function buyruq(gap) {
     const n = ismOl();
     gapir(n ? `Salom, ${n}! Sizga qanday yordam beray?`
             : "Salom! Ismingizni hali bilmayman. Mening ismim, deb ayting.");
+  } else {
+    gapir("Tushunmadim. Salom, soat nechi yoki ish rejimi deb ayting.");
   }
+}
+
+// Ba'zi telefonlar gap tugaganini bildirmaydi: 1,5 soniya jimlikdan keyin o'zimiz bajaramiz
+let jimlik = null;
+function bajar(gap) {
+  clearTimeout(jimlik);
+  if (!yoqilgan || gapiryapti) return;
+  buyruq(gap);
+  matn.textContent = `Siz: ${gap} | Jarvis: ${matn.textContent}`;
 }
 
 async function boshla() {
@@ -330,7 +342,10 @@ async function boshla() {
     ovozVaqti = performance.now() + 700;
     const natija = e.results[e.results.length - 1];
     matn.textContent = natija[0].transcript;
-    if (natija.isFinal) buyruq(natija[0].transcript);
+    const gap = natija[0].transcript;
+    clearTimeout(jimlik);
+    if (natija.isFinal) bajar(gap);
+    else jimlik = setTimeout(() => bajar(gap), 1500);
   };
   tanish.onerror = e => {
     if (e.error === 'no-speech' || e.error === 'aborted') return;
