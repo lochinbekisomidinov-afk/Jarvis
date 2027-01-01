@@ -36,6 +36,7 @@ if (window.Android) {
   };
   Object.defineProperty(window, 'speechSynthesis', { value: tts });
   window.__gapTugadi = () => { const u = tts.joriy; tts.speaking = false; tts.joriy = null; u?.onend?.(); };
+  addEventListener('DOMContentLoaded', () => document.getElementById('fonTugma').hidden = false);
   window.open = url => { Android.och(url); return {}; };
 }
 </script>
@@ -53,7 +54,7 @@ if (window.Android) {
   #yozma input, #yozma button { font-size:16px; padding:10px 14px; border-radius:99px;
            border:1px solid #ff8a1f; background:#000; color:#ffd3a1; }
   #yozma input { flex:1; min-width:0; }
-  #kalitTugma { background:none; border:0; color:#a87a4a; font-size:14px; cursor:pointer; }
+  #fonTugma, #kalitTugma { background:none; border:0; color:#a87a4a; font-size:14px; cursor:pointer; }
   #havolalar a[href^="tel:"] { background:#1faa59; color:#fff; font-size:22px; font-weight:700;
            padding:16px 28px; border-radius:99px; text-decoration:none; }
   #katta { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
@@ -75,6 +76,7 @@ if (window.Android) {
     <button>Yuborish</button>
   </form>
   <button id="kalitTugma" type="button">🔑 AI kalit</button>
+  <button id="fonTugma" type="button" hidden onclick="Android.orqaFon()">⚙️ Orqa fon rejimi</button>
   <button id="tugma">🎤 Eshitishni boshlash</button>
 </div>
 <script type="module">

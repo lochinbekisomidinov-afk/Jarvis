@@ -4,10 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -127,16 +125,6 @@ public class MainActivity extends Activity {
         sr.startListening(i);
     }
 
-    private String qil(String raqam, String kim) {
-        if (!ruxsat(Manifest.permission.CALL_PHONE)) return "Qo'ng'iroq qilishga ruxsat berilmagan.";
-        try {
-            startActivity(new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", raqam, null)));
-            return kim + "ga qo'ng'iroq qilyapman.";
-        } catch (Exception e) {
-            return "Qo'ng'iroq qila olmadim.";
-        }
-    }
-
     class Kopruk {
         @JavascriptInterface public void eshit() { runOnUiThread(MainActivity.this::eshitishniBoshla); }
         @JavascriptInterface public void toxta() { runOnUiThread(MainActivity.this::tozala); }
@@ -144,27 +132,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void gapir(String m) { tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j"); }
         @JavascriptInterface public void jim() { tts.stop(); }
         @JavascriptInterface public void och(String url) { runOnUiThread(() -> ochish(url)); }
-        @JavascriptInterface public String qongiroq(String raqam) { return qil(raqam, raqam + " raqami"); }
-
-        @JavascriptInterface public String kontakt(String ism) {
-            if (!ruxsat(Manifest.permission.READ_CONTACTS)) return "Kontaktlarga ruxsat berilmagan.";
-            Map<String, String> topildi = new LinkedHashMap<>();
-            Uri u = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(ism));
-            try (Cursor c = getContentResolver().query(u,
-                    new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
-                while (c != null && c.moveToNext()) {
-                    String nom = c.getString(0), raqam = c.getString(1);
-                    if (nom.equalsIgnoreCase(ism)) return qil(raqam, nom);
-                    topildi.put(nom, raqam);
-                }
-            }
-            if (topildi.isEmpty()) return ism + " kontaktlarda topilmadi.";
-            // noto'g'ri odamga qo'ng'iroq qilmaslik uchun
-            if (topildi.size() > 1) return "Bir nechta kontakt topildi: "
-                    + String.join(", ", topildi.keySet()) + ". To'liq ismini ayting.";
-            Map.Entry<String, String> e = topildi.entrySet().iterator().next();
-            return qil(e.getValue(), e.getKey());
+        @JavascriptInterface public String qongiroq(String raqam) {
+            return Telefon.qongiroq(MainActivity.this, raqam, raqam + " raqami");
         }
+        @JavascriptInterface public String kontakt(String ism) { return Telefon.kontakt(MainActivity.this, ism); }
+        @JavascriptInterface public void orqaFon() {
+            runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        }
+    }
+
+    // ilova ochiq turganda xizmat mikrofonni bo'shatadi
+    @Override protected void onResume() { super.onResume(); Xizmat.ilovaOchiq(true); }
+
+    @Override protected void onPause() {
+        tozala();
+        js("window.__tugadi('')");
+        Xizmat.ilovaOchiq(false);
+        super.onPause();
     }
 
     @Override
