@@ -312,6 +312,7 @@ async function aiSora(savol) {
   const kalit = kalitOl();
   if (!kalit) { gapir("Buning uchun avval sun'iy intellekt kalitini kiriting."); return; }
   oylayapti = true;
+  tanish?.abort(); // o'ylayotganda mikrofon o'chiq turadi
   const men = navbat;
   matn.textContent = `Siz: ${savol} | O'ylayapman...`;
   const savolQismi = { role: 'user', parts: [{ text: savol }] };
@@ -344,6 +345,7 @@ async function aiSora(savol) {
   }
   oylayapti = false;
   if (men !== navbat) return; // foydalanuvchi to'xtatgan
+  if (!TTS && yoqilgan && !telefon) { try { tanish.start(); } catch {} }
   if (javob) {
     tarix.push(savolQismi, { role: 'model', parts: [{ text: javob }] });
     tarix.splice(0, tarix.length - 8);
@@ -392,9 +394,10 @@ function buyruq(gap) {
 }
 
 // Ba'zi telefonlar gap tugaganini bildirmaydi: 1,5 soniya jimlikdan keyin o'zimiz bajaramiz
-let jimlik = null;
+let jimlik = null, kutilayotgan = '';
 function bajar(gap) {
   clearTimeout(jimlik);
+  kutilayotgan = '';
   if (!yoqilgan || gapiryapti || oylayapti) return;
   buyruq(gap);
   if (!oylayapti) matn.textContent = `Siz: ${gap} | Jarvis: ${matn.textContent}`;
@@ -402,6 +405,11 @@ function bajar(gap) {
 
 async function boshla() {
   if (!Tanish) { matn.textContent = "Bu brauzer nutqni tanimaydi. Chrome'da oching."; return; }
+  navbat++;
+  gapiryapti = false;
+  clearTimeout(kutish);
+  TTS?.cancel();
+  kutilayotgan = '';
   yoqilgan = true;
   tugma.textContent = "⏹ To'xtatish";
   matn.textContent = 'Eshityapman...';
@@ -432,7 +440,7 @@ async function boshla() {
     const gap = natija[0].transcript;
     clearTimeout(jimlik);
     if (natija.isFinal) bajar(gap);
-    else jimlik = setTimeout(() => bajar(gap), 1500);
+    else { kutilayotgan = gap; jimlik = setTimeout(() => bajar(gap), 1500); }
   };
   tanish.onerror = e => {
     if (e.error === 'no-speech' || e.error === 'aborted') return;
@@ -445,11 +453,23 @@ async function boshla() {
     toxtat(sabab[e.error] || 'Xato: ' + e.error);
   };
   // Chrome jimlikdan keyin o'zi to'xtaydi, qayta yoqamiz
-  tanish.onend = () => { if (yoqilgan && !gapiryapti) { try { tanish.start(); } catch {} } };
+  const joriy = tanish;
+  tanish.onend = () => {
+    if (joriy !== tanish) return;
+    if (telefon) {
+      // telefonda har yoqilganda signal chaladi: shuning uchun bir bosishda bitta gap
+      if (kutilayotgan) bajar(kutilayotgan);
+      yoqilgan = false;
+      tugma.textContent = '🎤 Gapirish';
+      if (matn.textContent === 'Eshityapman...') matn.textContent = 'Eshitmadim. Tugmani bosib qayta gapiring.';
+    } else if (yoqilgan && !gapiryapti && !oylayapti) {
+      try { tanish.start(); } catch {}
+    }
+  };
   tanish.start();
 }
 
-tugma.addEventListener('click', () => yoqilgan ? toxtat('Tugmani bosing va gapiring') : boshla());
+tugma.addEventListener('click', () => oylayapti ? null : yoqilgan ? toxtat('Tugmani bosing va gapiring') : boshla());
 
 // Ovoz ishlamaydigan joyda buyruqni yozib berish mumkin
 const yozma = document.getElementById('yozma');
