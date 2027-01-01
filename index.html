@@ -216,22 +216,26 @@ function turkcha(s) {
 const TTS = window.speechSynthesis || null;
 TTS?.getVoices(); // ovozlar ro'yxatini oldindan yuklash
 
+let joriyNutq = null;
+
 function gapir(javob) {
   if (!TTS) { matn.textContent = javob; return; } // ovoz yo'q: faqat yozamiz
   const men = ++navbat;
   gapiryapti = true;            // o'z ovozini eshitmasligi uchun
   tanish?.abort();
   oqim?.getTracks().forEach(t => t.enabled = false);
-  TTS?.cancel();
+  if (TTS.speaking || TTS.pending) TTS.cancel();
   matn.textContent = javob;
 
   const ovozlar = TTS.getVoices();
   const topish = til => ovozlar.find(v => v.lang.toLowerCase().startsWith(til));
   const uz = topish('uz'), tr = topish('tr');
-  const nutq = new SpeechSynthesisUtterance(!uz && tr ? turkcha(javob) : javob);
   const ovoz = uz || tr;
+  // o'zbekcha ovoz topilmasa turkchani so'raymiz: telefonda uz-UZ ko'pincha jim qoladi
+  const nutq = new SpeechSynthesisUtterance(uz ? javob : turkcha(javob));
   if (ovoz) nutq.voice = ovoz;
-  nutq.lang = ovoz ? ovoz.lang : 'uz-UZ';
+  nutq.lang = ovoz ? ovoz.lang.replace('_', '-') : 'tr-TR';
+  joriyNutq = nutq; // brauzer uni muddatidan oldin o'chirib yubormasligi uchun
 
   const tugadi = () => {
     if (men !== navbat) return;
@@ -243,7 +247,17 @@ function gapir(javob) {
       if (yoqilgan) { try { tanish.start(); } catch {} }
     }, 500);
   };
-  nutq.onend = nutq.onerror = tugadi;
+  nutq.onend = tugadi;
+  nutq.onerror = e => {
+    if (men !== navbat) return;
+    if (e.error === 'interrupted' || e.error === 'canceled') return tugadi();
+    // turkcha ovoz ham bo'lmasa, telefonning o'z ovozi bilan urinib ko'ramiz
+    const zaxira = new SpeechSynthesisUtterance(javob);
+    zaxira.onend = tugadi;
+    zaxira.onerror = x => { matn.textContent += ` (Ovoz chiqmadi: ${x.error})`; tugadi(); };
+    joriyNutq = zaxira;
+    TTS.speak(zaxira);
+  };
   clearTimeout(kutish);
   kutish = setTimeout(() => { TTS?.cancel(); tugadi(); }, 3000 + javob.length * 150);
   TTS.speak(nutq);
