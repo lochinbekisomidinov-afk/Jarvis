@@ -20,8 +20,13 @@ jobs:
       - name: Imzo kalitini saqlash
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: jarvis-imzo-1
+          path: android/jarvis.keystore
+          key: jarvis-imzo-2
+      - name: Imzo kaliti bo'lmasa yaratish
+        run: |
+          test -f android/jarvis.keystore || keytool -genkeypair -keystore android/jarvis.keystore \
+            -storepass android -keypass android -alias jarvis -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Jarvis"
       - name: Sahifani ilovaga qo'shish
         run: mkdir -p android/app/src/main/assets && cp index.html android/app/src/main/assets/
       - name: Uyg'otuvchi so'z modeli
