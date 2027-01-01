@@ -25,6 +25,7 @@ const SAYTLAR = [
   #yozma input, #yozma button { font-size:16px; padding:10px 14px; border-radius:99px;
            border:1px solid #ff8a1f; background:#000; color:#ffd3a1; }
   #yozma input { flex:1; min-width:0; }
+  #kalitTugma { background:none; border:0; color:#a87a4a; font-size:14px; cursor:pointer; }
   #katta { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
            pointer-events:none; font:700 min(24vw,220px) system-ui,sans-serif; color:#fff;
            text-shadow:0 0 30px #ff7a00, 0 0 70px #ff7a00; opacity:0; transition:opacity .4s; }
@@ -43,6 +44,7 @@ const SAYTLAR = [
     <input id="buyruqMatni" placeholder="Buyruqni yozing: salom" autocomplete="off">
     <button>Yuborish</button>
   </form>
+  <button id="kalitTugma" type="button">🔑 AI kalit</button>
   <button id="tugma">🎤 Eshitishni boshlash</button>
 </div>
 <script type="module">
@@ -287,6 +289,68 @@ function och(saytlar, javob) {
     : javob);
 }
 
+// ---------- Sun'iy intellekt (Google Gemini) ----------
+// Kalit kodga yozilmaydi: u faqat shu telefon/brauzer xotirasida saqlanadi
+const MODELLAR = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const kalitTugma = document.getElementById('kalitTugma');
+const tarix = [];
+let oylayapti = false;
+
+function kalitOl() {
+  try { return localStorage.getItem('geminiKalit') || ''; } catch { return ''; }
+}
+kalitTugma.addEventListener('click', () => {
+  const k = prompt('Gemini API kalitini joylang (o\'chirish uchun bo\'sh qoldiring):');
+  if (k === null) return;
+  try {
+    localStorage.setItem('geminiKalit', k.trim());
+    matn.textContent = k.trim() ? 'Kalit saqlandi. Endi savol bering.' : "Kalit o'chirildi.";
+  } catch { matn.textContent = "Bu brauzer kalitni saqlay olmadi."; }
+});
+
+async function aiSora(savol) {
+  const kalit = kalitOl();
+  if (!kalit) { gapir("Buning uchun avval sun'iy intellekt kalitini kiriting."); return; }
+  oylayapti = true;
+  const men = navbat;
+  matn.textContent = `Siz: ${savol} | O'ylayapman...`;
+  const savolQismi = { role: 'user', parts: [{ text: savol }] };
+  let javob = '', holat = 0;
+  try {
+    for (const model of MODELLAR) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kalit },
+        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text:
+            `Sening isming Jarvis, ovozli yordamchisan. Foydalanuvchi: ${ismOl() || "noma'lum"}. ` +
+            "Faqat o'zbek tilida (lotin yozuvida), 1-3 qisqa gap bilan, belgilarsiz oddiy matnda javob ber." }] },
+          contents: [...tarix, savolQismi]
+        })
+      });
+      holat = r.status;
+      if (!r.ok) continue; // keyingi modelni sinaymiz
+      const d = await r.json();
+      javob = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought)
+        .map(p => p.text || '').join('').replace(/[*#`_]/g, '').trim();
+      if (javob) break;
+    }
+  } catch { holat = 0; }
+  oylayapti = false;
+  if (men !== navbat) return; // foydalanuvchi to'xtatgan
+  if (javob) {
+    tarix.push(savolQismi, { role: 'model', parts: [{ text: javob }] });
+    tarix.splice(0, tarix.length - 8);
+    gapir(javob);
+  } else {
+    gapir(holat === 429 ? "Bepul limit tugadi. Birozdan keyin so'rang."
+      : [400, 401, 403].includes(holat) ? "Kalit ishlamadi. Uni qayta kiriting."
+      : "Javob ololmadim. Internetni tekshiring.");
+  }
+  matn.textContent = `Siz: ${savol} | Jarvis: ${matn.textContent}`;
+}
+
 function buyruq(gap) {
   const t = gap.toLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
   const ism = t.match(/ismim\s+([a-z'а-яёўқғҳ-]+)/);
@@ -313,11 +377,11 @@ function buyruq(gap) {
     const n = ismOl();
     gapir(n ? `Salom, ${n}! Sizga qanday yordam beray?`
             : "Salom! Ismingizni hali bilmayman. Mening ismim, deb ayting.");
-  } else if (/(j|dj|ch)[ae]rv[iu]s|жарвис|джарвис/.test(t)) {
+  } else if (/^\W*((j|dj|ch)[ae]rv[iu]s|жарвис|джарвис)\W*$/.test(t)) {
     const n = ismOl();
     gapir(n ? `Labbay, ${n}! Eshitaman.` : 'Labbay! Eshitaman.');
   } else {
-    gapir("Tushunmadim. Salom, soat nechi yoki ish rejimi deb ayting.");
+    aiSora(gap);
   }
 }
 
@@ -325,9 +389,9 @@ function buyruq(gap) {
 let jimlik = null;
 function bajar(gap) {
   clearTimeout(jimlik);
-  if (!yoqilgan || gapiryapti) return;
+  if (!yoqilgan || gapiryapti || oylayapti) return;
   buyruq(gap);
-  matn.textContent = `Siz: ${gap} | Jarvis: ${matn.textContent}`;
+  if (!oylayapti) matn.textContent = `Siz: ${gap} | Jarvis: ${matn.textContent}`;
 }
 
 async function boshla() {
@@ -355,7 +419,7 @@ async function boshla() {
   tanish.onspeechstart = () => { ovozVaqti = performance.now() + 1500; };
   tanish.interimResults = true;
   tanish.onresult = e => {
-    if (gapiryapti) return;
+    if (gapiryapti || oylayapti) return;
     ovozVaqti = performance.now() + 700;
     const natija = e.results[e.results.length - 1];
     matn.textContent = natija[0].transcript;
