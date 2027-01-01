@@ -41,12 +41,13 @@ final class Buyruqlar {
         }
 
         // "sardorga telegramdan yoz", "telegramda sardorga salom deb yoz", "aliga sms yoz salom"
-        if (top(t, "\\b(yoz|xabar)") != null) {
+        if (!t.startsWith("yoz ") && top(t, "\\b(yoz\\b|yozib yubor|xabar\\b)") != null) {
             boolean telegram = t.contains("telegram");
             boolean sms = !telegram && t.contains("sms");
             String s = t.replaceAll("\\btelegram\\S*(\\s+orqali)?", " ").replaceAll("\\s+", " ").trim();
             if ((m = top(s, "^(.+?)(?:ga|ka|qa)\\s+(.*)$")) != null
-                    && top(m.group(2), "\\b(yoz|xabar)") != null) {
+                    && !m.group(1).equals("men")
+                    && top(m.group(2), "\\b(yoz\\b|yozib yubor|xabar\\b)") != null) {
                 String matn = m.group(2)
                         .replaceAll("\\b(sms|deb)\\b", " ")
                         .replaceAll("\\bxabar\\s+(yoz|yubor)\\S*", " ")
