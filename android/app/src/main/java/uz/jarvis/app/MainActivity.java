@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void sora(String savol) {
             String kalit = getSharedPreferences("jarvis", MODE_PRIVATE).getString("kalit", "");
-            new Thread(() -> js("window.__aiJavob(" + JSONObject.quote(AI.sora(kalit, savol)) + ")")).start();
+            new Thread(() -> js("window.__aiJavob(" + JSONObject.quote(AI.sora(getApplicationContext(), Xizmat.joriy, kalit, savol)) + ")")).start();
         }
         @JavascriptInterface public void orqaFon() {
             runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));

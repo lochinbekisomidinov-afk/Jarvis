@@ -8,7 +8,7 @@ import org.json.*;
 final class AI {
     private static final JSONArray tarix = new JSONArray();
 
-    static synchronized String sora(String kalit, String savol) {
+    static synchronized String sora(android.content.Context x, Xizmat xz, String kalit, String savol) {
         if (kalit.isEmpty()) return "Buning uchun ilovada sun'iy intellekt kalitini kiriting.";
         boolean batafsil = savol.toLowerCase().contains("batafsil");
         String[] modellar = batafsil
@@ -29,8 +29,18 @@ final class AI {
                         + "Faqat o'zbek tilida (lotin yozuvida), belgilarsiz oddiy matnda javob ber. "
                         + (batafsil ? "Batafsil va aniq tushuntir, 6-10 gap. " : "1-3 qisqa gap bilan javob ber. ")
                         + "Kim yaratgani so'ralsa: " + Buyruqlar.YARATUVCHI + " "
-                        + "Ilova maxsus buyruqlar bilan qo'ng'iroq qiladi, xabar tayyorlaydi, ilova ochadi va "
-                        + "ekranni boshqaradi. Sen hozir javob berayotganingda amal bajarilmaydi, bajardim dema.";
+                        + "Hozirgi vaqt: " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm, EEEE",
+                                java.util.Locale.US).format(new java.util.Date()) + ". "
+                        + "Faqat JSON qaytar: {\"amallar\":[...],\"javob\":\"...\"}. "
+                        + "Foydalanuvchi telefonda ish buyursa, amallar ro'yxatiga ko'pi bilan 3 ta amal yoz va "
+                        + "javobni bo'sh qoldir. Savol yoki suhbat bo'lsa, amallar bo'sh, javobni javob ga yoz. "
+                        + "Amallar: {tur:musiqa,nima:qidiruv so'zi}, {tur:youtube_qidir,nima}, "
+                        + "{tur:internet_qidir,nima}, {tur:xarita,nima:joy}, {tur:ilova_och,nima:ilova nomi}, "
+                        + "{tur:qongiroq,kim:kontakt ismi}, {tur:telegram,kim,nima:xabar matni}, {tur:sms,kim,nima}, "
+                        + "{tur:chiroq,nima:yoq|ochir}, {tur:budilnik,soat:0-23,daqiqa}, {tur:taymer,soniya}, "
+                        + "{tur:ovoz,nima:baland|past}. Ismlardan kelishik qo'shimchasini olib tashla. "
+                        + "Foydalanuvchi aniq so'ramagan qo'ng'iroq yoki xabarni qo'shma. "
+                        + "Ro'yxatda yo'q ishni bajara olmasligingni javob da ayt.";
                 JSONObject savolQismi = qism("user", savol);
                 JSONArray hammasi = new JSONArray();
                 for (int i = 0; i < tarix.length(); i++) hammasi.put(tarix.get(i));
@@ -38,7 +48,8 @@ final class AI {
                 JSONObject tana = new JSONObject()
                         .put("systemInstruction", new JSONObject().put("parts",
                                 new JSONArray().put(new JSONObject().put("text", korsatma))))
-                        .put("contents", hammasi);
+                        .put("contents", hammasi)
+                        .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
                 try (OutputStream o = c.getOutputStream()) {
                     o.write(tana.toString().getBytes("UTF-8"));
                 }
@@ -53,11 +64,22 @@ final class AI {
                 StringBuilder j = new StringBuilder();
                 for (int i = 0; i < p.length(); i++)
                     if (!p.getJSONObject(i).optBoolean("thought")) j.append(p.getJSONObject(i).optString("text"));
-                String javob = j.toString().replaceAll("[*#`_]", "").trim();
-                if (javob.isEmpty()) continue;
-                tarix.put(savolQismi).put(qism("model", javob));
+                String xom = j.toString().trim();
+                if (xom.isEmpty()) continue;
+                JSONObject natija = new JSONObject(xom);
+                tarix.put(savolQismi).put(qism("model", xom));
                 while (tarix.length() > 8) tarix.remove(0);
-                return javob;
+                JSONArray amallar = natija.optJSONArray("amallar");
+                if (amallar == null || amallar.length() == 0) {
+                    String javob = natija.optString("javob").replaceAll("[*#`_]", "").trim();
+                    return javob.isEmpty() ? "Tushunmadim, qayta ayting." : javob;
+                }
+                StringBuilder hisobot = new StringBuilder();
+                for (int i = 0; i < Math.min(3, amallar.length()); i++) {
+                    if (i > 0) Thread.sleep(2500);
+                    hisobot.append(Buyruqlar.amal(x, xz, amallar.getJSONObject(i))).append(' ');
+                }
+                return hisobot.toString().trim();
             } catch (Exception e) {
                 holat = 0;
             }

@@ -337,7 +337,7 @@ public class Xizmat extends AccessibilityService {
             kutyapti = true;
             String kalit = getSharedPreferences("jarvis", MODE_PRIVATE).getString("kalit", "");
             new Thread(() -> {
-                String j = AI.sora(kalit, gap);
+                String j = AI.sora(this, this, kalit, gap);
                 h.post(() -> { kutyapti = false; javob(j); });
             }).start();
         }

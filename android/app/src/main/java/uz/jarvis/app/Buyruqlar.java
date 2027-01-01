@@ -43,6 +43,14 @@ final class Buyruqlar {
         if (top(t, "nima\\S*\\s+qila ol|qo'ling\\S*\\s+nima|nima\\S*\\s+.*qo'ling") != null)
             return "Men bajara olaman: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman.";
 
+        // "youtubedan shoxruxni musiqasini qo'y"
+        if (t.matches(".*(youtube|musiqa|qo'shi).*")
+                && (m = top(t, "^(.+?)\\s+(?:qo'y(?:ib ber)?|eshittir|chalib ber|chal)$")) != null) {
+            String nima = m.group(1).replaceFirst("^youtube\\s*(dan|da)?\\s*", "")
+                    .replaceAll("\\b(musiqa|qo'shi)\\S*", "").replaceFirst("ni\\s*$", "").trim();
+            return musiqa(x, (nima + " qo'shiq").trim());
+        }
+
         if (t.matches(".*\\byoz.*") || t.contains("xabar")) t = emoji(t);
         if (top(t, "ish\\s*rej[ie]m") != null) return ishRejimi(x);
         if ((m = top(t, "youtube\\S*\\s+(.+?)\\s+(?:qidir|izla)")) != null)
@@ -128,6 +136,77 @@ final class Buyruqlar {
                 .replace("sh", "ş").replace("ch", "ç").replace("q", "k").replace("x", "h").replace("j", "c");
     }
 
+    // Qidiruvdagi birinchi videoni ochadi, YouTube uni o'zi ijro etadi
+    private static String musiqa(Context x, String nima) {
+        new Thread(() -> {
+            String qidiruv = "https://www.youtube.com/results?search_query=" + Uri.encode(nima);
+            String url = qidiruv;
+            try {
+                java.net.HttpURLConnection c =
+                        (java.net.HttpURLConnection) new java.net.URL(qidiruv).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537.36");
+                try (java.util.Scanner s = new java.util.Scanner(c.getInputStream(), "UTF-8")) {
+                    String id = s.findWithinHorizon("\"videoId\":\"([\\w-]{11})\"", 0);
+                    if (id != null) url = "https://www.youtube.com/watch?v=" + s.match().group(1);
+                }
+            } catch (Exception ignored) {}
+            ochish(x, new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        }).start();
+        return nima + " qo'yyapman.";
+    }
+
+    // Sun'iy intellekt tushungan amal. Faqat shu ro'yxatdagilar bajariladi; xabar hech qachon o'zi yuborilmaydi.
+    static String amal(Context x, Xizmat xz, org.json.JSONObject a) {
+        String tur = a.optString("tur"), nima = a.optString("nima").trim(), kim = a.optString("kim").trim();
+        switch (tur) {
+            case "musiqa": return nima.isEmpty() ? "Qaysi qo'shiqni qo'yay?" : musiqa(x, nima);
+            case "youtube_qidir": return havola(x, "https://www.youtube.com/results?search_query=" + Uri.encode(nima));
+            case "internet_qidir": return havola(x, "https://www.google.com/search?q=" + Uri.encode(nima));
+            case "xarita": return havola(x, "https://www.google.com/maps/search/?api=1&query=" + Uri.encode(nima));
+            case "ilova_och": {
+                String r = ilovaOch(x, nima.toLowerCase());
+                return r == null ? nima + " ilovasi topilmadi." : r;
+            }
+            case "qongiroq": return Telefon.kontakt(x, kim);
+            case "telegram": return telegram(x, xz, kim, nima);
+            case "sms": return sms(x, kim, nima);
+            case "chiroq": return chiroq(x, !nima.equals("ochir"));
+            case "budilnik": {
+                int soat = a.optInt("soat", -1), daqiqa = a.optInt("daqiqa", 0);
+                if (soat < 0 || soat > 23 || daqiqa < 0 || daqiqa > 59) return "Budilnik vaqtini ayting.";
+                return ochish(x, new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(android.provider.AlarmClock.EXTRA_HOUR, soat)
+                        .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, daqiqa)
+                        .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true))
+                        ? String.format(java.util.Locale.US, "Budilnik %02d:%02d ga qo'yildi.", soat, daqiqa)
+                        : "Budilnik qo'ya olmadim.";
+            }
+            case "taymer": {
+                int soniya = a.optInt("soniya", 0);
+                if (soniya <= 0 || soniya > 86400) return "Taymer vaqtini ayting.";
+                return ochish(x, new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, soniya)
+                        .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true))
+                        ? "Taymer yoqildi." : "Taymer qo'ya olmadim.";
+            }
+            case "ovoz": {
+                android.media.AudioManager m = x.getSystemService(android.media.AudioManager.class);
+                int yon = nima.equals("past") ? android.media.AudioManager.ADJUST_LOWER
+                        : android.media.AudioManager.ADJUST_RAISE;
+                for (int i = 0; i < 3; i++) m.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                        yon, android.media.AudioManager.FLAG_SHOW_UI);
+                return nima.equals("past") ? "Ovoz pasaytirildi." : "Ovoz balandlatildi.";
+            }
+            default: return "Buni hali bajara olmayman.";
+        }
+    }
+
+    private static String havola(Context x, String url) {
+        return ochish(x, new Intent(Intent.ACTION_VIEW, Uri.parse(url))) ? "Ochyapman." : "Ocha olmadim.";
+    }
+
     static boolean ochish(Context x, Intent i) {
         try {
             x.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -185,7 +264,7 @@ final class Buyruqlar {
             if (l.equals(nom)) { tanlangan = r.activityInfo.packageName; break; }
             if (l.startsWith(nom) && tanlangan == null) tanlangan = r.activityInfo.packageName;
         }
-        if (tanlangan == null) return nom + " ilovasi topilmadi.";
+        if (tanlangan == null) return null;
         return ochish(x, x.getPackageManager().getLaunchIntentForPackage(tanlangan))
                 ? nom + " ochilyapti." : nom + "ni ocha olmadim.";
     }
