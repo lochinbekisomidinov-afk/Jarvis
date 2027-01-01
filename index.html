@@ -299,6 +299,9 @@ function buyruq(gap) {
     const n = ismOl();
     gapir(n ? `Salom, ${n}! Sizga qanday yordam beray?`
             : "Salom! Ismingizni hali bilmayman. Mening ismim, deb ayting.");
+  } else if (/(j|dj|ch)[ae]rv[iu]s|жарвис|джарвис/.test(t)) {
+    const n = ismOl();
+    gapir(n ? `Labbay, ${n}! Eshitaman.` : 'Labbay! Eshitaman.');
   } else {
     gapir("Tushunmadim. Salom, soat nechi yoki ish rejimi deb ayting.");
   }
