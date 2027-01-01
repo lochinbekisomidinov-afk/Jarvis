@@ -38,10 +38,12 @@ if (window.Android) {
   window.__gapTugadi = () => { const u = tts.joriy; tts.speaking = false; tts.joriy = null; u?.onend?.(); };
   addEventListener('DOMContentLoaded', () => {
     document.getElementById('fonTugma').hidden = false;
+    Android.saytlar(JSON.stringify(SAYTLAR));
     try { Android.kalit(localStorage.getItem('geminiKalit') || ''); } catch {}
   });
   window.__uygon = () => {
     const t = document.getElementById('tugma');
+    window.__suhbat?.();
     if (!t.textContent.includes("To'xtatish")) t.click();
   };
   window.open = url => { Android.och(url); return {}; };
@@ -286,6 +288,7 @@ function gapir(javob) {
       gapiryapti = false;
       oqim?.getTracks().forEach(t => t.enabled = true);
       if (yoqilgan) { try { tanish.start(); } catch {} }
+      else if (suhbat && window.Android && !document.hidden) boshla();
     }, 500);
   };
   nutq.onend = tugadi;
@@ -349,6 +352,21 @@ kalitTugma.addEventListener('click', () => {
 });
 
 async function aiSora(savol) {
+  // Ilovada javobni panel bilan bir xil kod beradi
+  if (window.Android) {
+    oylayapti = true;
+    tanish?.abort();
+    const men = navbat;
+    matn.textContent = `Siz: ${savol} | O'ylayapman...`;
+    window.__aiJavob = j => {
+      oylayapti = false;
+      if (men !== navbat) return;
+      gapir(j);
+      matn.textContent = `Siz: ${savol} | Jarvis: ${j}`;
+    };
+    Android.sora(savol);
+    return;
+  }
   const kalit = kalitOl();
   if (!kalit) { gapir("Buning uchun avval sun'iy intellekt kalitini kiriting."); return; }
   const batafsil = /batafsil/i.test(savol);
@@ -514,9 +532,16 @@ function buyruq(gap) {
 
 // Ba'zi telefonlar gap tugaganini bildirmaydi: 1,5 soniya jimlikdan keyin o'zimiz bajaramiz
 let jimlik = null, kutilayotgan = '';
+let suhbat = false, eshitildi = false;
 function bajar(gap) {
   clearTimeout(jimlik);
   kutilayotgan = '';
+  eshitildi = true;
+  if (/^(rahmat|bo'ldi|yetarli|to'xta)[.!]?$/i.test(gap.replace(/[‘’ʻʼ`´]/g, "'").trim())) {
+    suhbat = false;
+    gapir("Xo'p.");
+    return;
+  }
   if (!yoqilgan || gapiryapti || oylayapti) return;
   buyruq(gap);
   if (!oylayapti) matn.textContent = `Siz: ${gap} | Jarvis: ${matn.textContent}`;
@@ -530,6 +555,7 @@ async function boshla() {
   TTS?.cancel();
   kutilayotgan = '';
   yoqilgan = true;
+  eshitildi = false;
   tugma.textContent = "⏹ To'xtatish";
   matn.textContent = 'Eshityapman...';
   if (!telefon) try {
@@ -578,6 +604,7 @@ async function boshla() {
     if (telefon) {
       // telefonda har yoqilganda signal chaladi: shuning uchun bir bosishda bitta gap
       if (kutilayotgan) bajar(kutilayotgan);
+      if (!eshitildi) suhbat = false; // jimlik: suhbat tugadi
       yoqilgan = false;
       tugma.textContent = '🎤 Gapirish';
       if (matn.textContent === 'Eshityapman...') matn.textContent = 'Eshitmadim. Tugmani bosib qayta gapiring.';
@@ -588,6 +615,7 @@ async function boshla() {
   tanish.start();
 }
 
+window.__suhbat = () => { suhbat = true; };
 tugma.addEventListener('click', () => oylayapti ? null : yoqilgan ? toxtat('Tugmani bosing va gapiring') : boshla());
 
 // Ovoz ishlamaydigan joyda buyruqni yozib berish mumkin

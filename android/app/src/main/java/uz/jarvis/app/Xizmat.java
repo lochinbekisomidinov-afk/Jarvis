@@ -44,6 +44,25 @@ public class Xizmat extends AccessibilityService {
 
     // ---------- "Jarvis" so'zini kutish (internetsiz, signalsiz) ----------
     private Model model;
+    private boolean suhbat = false, kutyapti = false, uzOvoz = false;
+    private final Runnable davomi = this::davomEt;
+
+    private void davom() {
+        h.removeCallbacks(davomi);
+        h.postDelayed(davomi, 900);
+    }
+
+    private void davomEt() {
+        if (!suhbat || ochiq) return;
+        if (kutyapti || (tts != null && tts.isSpeaking())) { h.postDelayed(davomi, 300); return; }
+        if (sr == null) eshit();
+    }
+
+    private void suhbatTugadi() {
+        suhbat = false;
+        h.removeCallbacks(davomi);
+        keyin(800);
+    }
     private SpeechService kutuvchi;
     private static boolean ilovaBand = false;
     private final Runnable uyqu = this::kut;
@@ -74,7 +93,7 @@ public class Xizmat extends AccessibilityService {
     }
 
     private void kut() {
-        if (model == null || kutuvchi != null || sr != null || ilovaBand || !chaqiruvYoqiq()) return;
+        if (model == null || kutuvchi != null || sr != null || ilovaBand || (suhbat && !ochiq) || !chaqiruvYoqiq()) return;
         if (tts != null && tts.isSpeaking()) { keyin(500); return; }
         try {
             final SpeechService s = new SpeechService(
@@ -97,6 +116,7 @@ public class Xizmat extends AccessibilityService {
 
     private void uygon() {
         kutishniToxtat();
+        suhbat = true;
         javob("Labbay!");
         h.removeCallbacks(uyqu);
         h.postDelayed(labbaydanKeyin, 700);
@@ -114,14 +134,16 @@ public class Xizmat extends AccessibilityService {
         if (x) { joriy.tozala(); joriy.panelOl(); }
         else joriy.panelQoy();
         joriy.keyin(900);
+        if (!x) joriy.davom();
     }
 
     @Override protected void onServiceConnected() {
         joriy = this;
         wm = getSystemService(WindowManager.class);
         tts = new TextToSpeech(this, s -> {
-            if (s == TextToSpeech.SUCCESS && tts.setLanguage(new Locale("uz", "UZ")) < 0)
-                tts.setLanguage(new Locale("tr", "TR"));
+            if (s != TextToSpeech.SUCCESS) return;
+            uzOvoz = tts.setLanguage(new Locale("uz", "UZ")) >= 0;
+            if (!uzOvoz) tts.setLanguage(new Locale("tr", "TR"));
         });
         if (!ochiq) panelQoy();
         StorageService.unpack(this, "model-en-us", "model",
@@ -136,6 +158,8 @@ public class Xizmat extends AccessibilityService {
         joriy = null;
         kutishniToxtat();
         h.removeCallbacks(labbaydanKeyin);
+        h.removeCallbacks(davomi);
+        suhbat = false;
         tozala();
         panelOl();
         if (tts != null) tts.shutdown();
@@ -184,7 +208,7 @@ public class Xizmat extends AccessibilityService {
         tugmalar = new LinearLayout(this);
         tugmalar.setOrientation(LinearLayout.VERTICAL);
         tugmalar.setVisibility(View.GONE);
-        tugmalar.addView(tugma("🎤", this::eshit));
+        tugmalar.addView(tugma("🎤", () -> { suhbat = true; eshit(); }));
         tugmalar.addView(tugma("👂", () -> {
             boolean yangi = !chaqiruvYoqiq();
             getSharedPreferences("jarvis", MODE_PRIVATE).edit().putBoolean("chaqiruv", yangi).apply();
@@ -267,13 +291,14 @@ public class Xizmat extends AccessibilityService {
                 ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 tozala();
                 keyin(1200);
-                if (r != null && !r.isEmpty()) buyruq(r.get(0));
+                if (r != null && !r.isEmpty()) { buyruq(r.get(0)); davom(); }
+                else suhbatTugadi();
             }
             @Override public void onPartialResults(Bundle b) {
                 ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (r != null && !r.isEmpty()) korsat(r.get(0));
             }
-            @Override public void onError(int e) { tozala(); keyin(800); korsat("Eshitmadim. Jarvis deng yoki mikrofonni bosing."); }
+            @Override public void onError(int e) { tozala(); suhbatTugadi(); korsat("Jim turaman. Kerak bo'lsam, Jarvis deng."); }
             @Override public void onReadyForSpeech(Bundle b) { korsat("Gapiring..."); }
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float v) {}
@@ -293,24 +318,28 @@ public class Xizmat extends AccessibilityService {
         korsat(m);
         kutishniToxtat();
         keyin(1500);
-        if (tts != null) tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j");
+        if (tts != null) tts.speak(uzOvoz ? m : Buyruqlar.turkcha(m), TextToSpeech.QUEUE_FLUSH, null, "j");
     }
 
     private void buyruq(String gap) {
+        String t = Buyruqlar.tozala(gap);
+        if (t.matches("(rahmat|bo'ldi|yetarli|to'xta|bo'ldi rahmat|rahmat bo'ldi)")) {
+            suhbatTugadi();
+            javob("Xo'p.");
+            return;
+        }
         String r = Buyruqlar.bajar(this, this, gap);
         if (r != null) { if (!r.isEmpty()) javob(r); return; }
-        String t = Buyruqlar.tozala(gap);
-        if (t.isEmpty()) javob("Labbay!");
-        else if (t.contains("soat") && t.matches(".*(necha|nechi|qancha).*"))
+        if (t.contains("soat") && t.matches(".*(necha|nechi|qancha).*"))
             javob("Hozir soat " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
-        else if (t.matches("youtube\\S*\\s+.+\\s+(qidir|izla).*")) {
-            String q = t.replaceFirst("^youtube\\S*\\s+", "").replaceFirst("\\s+(qidir|izla).*", "");
-            Buyruqlar.ochish(this, new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))));
-        } else {
+        else {
             korsat("O'ylayapman...");
+            kutyapti = true;
             String kalit = getSharedPreferences("jarvis", MODE_PRIVATE).getString("kalit", "");
-            new Thread(() -> { String j = AI.sora(kalit, gap); h.post(() -> javob(j)); }).start();
+            new Thread(() -> {
+                String j = AI.sora(kalit, gap);
+                h.post(() -> { kutyapti = false; javob(j); });
+            }).start();
         }
     }
 

@@ -30,12 +30,25 @@ final class Buyruqlar {
         String t = tozala(gap);
         Matcher m;
 
+        if (t.isEmpty()) return "Labbay, " + ISM + "! Eshitaman.";
+        if (t.contains("kim") && (t.contains("sen") || t.contains("siz")) && t.matches(".*(yarat|yasa).*"))
+            return YARATUVCHI;
+        if (t.startsWith("salom") && t.split(" ").length <= 2)
+            return "Salom, " + ISM + "! Sizga qanday yordam beray?";
+
         // "batafsil" savollari to'g'ridan-to'g'ri sun'iy intellektga boradi
         if (t.contains("batafsil")) return null;
 
         // "nima qila olasan", "qo'lingdan nimalar keladi"
         if (top(t, "nima\\S*\\s+qila ol|qo'ling\\S*\\s+nima|nima\\S*\\s+.*qo'ling") != null)
             return "Men bajara olaman: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman.";
+
+        if (t.matches(".*\\byoz.*") || t.contains("xabar")) t = emoji(t);
+        if (t.matches("ish rejimi.*")) return ishRejimi(x);
+        if ((m = top(t, "youtube\\S*\\s+(.+?)\\s+(?:qidir|izla)")) != null)
+            return ochish(x, new Intent(Intent.ACTION_VIEW, Uri.parse(
+                    "https://www.youtube.com/results?search_query=" + Uri.encode(m.group(1)))))
+                    ? "YouTube'dan " + m.group(1) + " qidiryapman." : "YouTube'ni ocha olmadim.";
 
         if (t.contains("chiroq")) return chiroq(x, !t.contains("o'chir"));
 
@@ -81,6 +94,39 @@ final class Buyruqlar {
     }
 
     private static final String FON_KERAK = "Buning uchun avval orqa fon rejimini yoqing.";
+
+    static final String ISM = "Lochinbek";
+    static final String YARATUVCHI = "Meni siz, " + ISM + ", va Claude birgalikda yaratgansizlar.";
+
+    // "emoji yurak" -> belgi; "emoji" so'zisiz yozilgan so'z o'zgarmaydi
+    static String emoji(String s) {
+        String[][] r = {{"kulgich", "😊"}, {"kulgi", "😂"}, {"yurak", "❤️"}, {"zo'r", "👍"}, {"olov", "🔥"},
+                {"gul", "🌹"}, {"salom", "👋"}, {"rahmat", "🙏"}, {"yig'i", "😢"}};
+        for (String[] a : r) s = s.replaceAll("\\bemoji\\s+" + a[0] + "(?![a-z'])", a[1]);
+        return s;
+    }
+
+    private static String ishRejimi(Context x) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(
+                    x.getSharedPreferences("jarvis", Context.MODE_PRIVATE).getString("saytlar", "[]"));
+            if (a.length() == 0) return "Saytlar ro'yxati hali yo'q. Ilovani bir marta oching.";
+            android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            for (int i = 0; i < a.length(); i++) {
+                Uri u = Uri.parse(a.getJSONObject(i).getString("url"));
+                h.postDelayed(() -> ochish(x, new Intent(Intent.ACTION_VIEW, u)), i * 1500L);
+            }
+            return "Ish rejimi yoqildi.";
+        } catch (org.json.JSONException e) {
+            return "Saytlar ro'yxatini o'qiy olmadim.";
+        }
+    }
+
+    // o'zbekcha ovoz bo'lmaganda turkcha ovoz o'qiy oladigan yozuv
+    static String turkcha(String s) {
+        return s.toLowerCase().replaceAll("[‘’ʻʼ`´]", "'").replace("o'", "o").replace("g'", "ğ")
+                .replace("sh", "ş").replace("ch", "ç").replace("q", "k").replace("x", "h").replace("j", "c");
+    }
 
     static boolean ochish(Context x, Intent i) {
         try {
