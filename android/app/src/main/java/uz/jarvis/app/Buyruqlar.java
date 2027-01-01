@@ -44,7 +44,7 @@ final class Buyruqlar {
             return "Men bajara olaman: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman.";
 
         if (t.matches(".*\\byoz.*") || t.contains("xabar")) t = emoji(t);
-        if (t.matches("ish rejimi.*")) return ishRejimi(x);
+        if (top(t, "ish\\s*rej[ie]m") != null) return ishRejimi(x);
         if ((m = top(t, "youtube\\S*\\s+(.+?)\\s+(?:qidir|izla)")) != null)
             return ochish(x, new Intent(Intent.ACTION_VIEW, Uri.parse(
                     "https://www.youtube.com/results?search_query=" + Uri.encode(m.group(1)))))
