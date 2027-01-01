@@ -146,6 +146,9 @@ scene.add(chiziqlar);
 
 const uzunlik = new Float32Array(CHIZIQ);
 let tahlil = null, spektr = null;
+// Android'da mikrofonni bir vaqtda faqat bitta narsa ishlata oladi
+const telefon = /Android/i.test(navigator.userAgent);
+let ovozVaqti = 0;
 
 function chiziqlarniYangila() {
   if (tahlil && !gapiryapti) tahlil.getByteFrequencyData(spektr);
@@ -156,6 +159,8 @@ function chiziqlarniYangila() {
       const k = Math.min(i, CHIZIQ - i) / (CHIZIQ / 2);
       kuch = Math.pow(spektr[2 + Math.floor(k * 90)] / 255, 2);
     }
+    // telefonda ovoz balandligini o'lchamaymiz: gap eshitilganda chiziqlar harakatlanadi
+    if (telefon && !gapiryapti && performance.now() < ovozVaqti) kuch = Math.random() * 0.7;
     uzunlik[i] += (kuch - uzunlik[i]) * 0.3; // silliq harakat
     const a = i / CHIZIQ * Math.PI * 2 + Math.PI / 2;
     const r1 = 2.42, r2 = r1 + 0.05 + uzunlik[i] * 0.6;
@@ -301,7 +306,7 @@ async function boshla() {
   yoqilgan = true;
   tugma.textContent = "⏹ To'xtatish";
   matn.textContent = 'Eshityapman...';
-  try {
+  if (!telefon) try {
     audio = new AudioContext();
     const yangi = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (!yoqilgan) { yangi.getTracks().forEach(t => t.stop()); return; }
@@ -317,10 +322,12 @@ async function boshla() {
 
   tanish = new Tanish();
   tanish.lang = 'uz-UZ';
-  tanish.continuous = true;
+  tanish.continuous = !telefon;
+  tanish.onspeechstart = () => { ovozVaqti = performance.now() + 1500; };
   tanish.interimResults = true;
   tanish.onresult = e => {
     if (gapiryapti) return;
+    ovozVaqti = performance.now() + 700;
     const natija = e.results[e.results.length - 1];
     matn.textContent = natija[0].transcript;
     if (natija.isFinal) buyruq(natija[0].transcript);
@@ -329,6 +336,7 @@ async function boshla() {
     if (e.error === 'no-speech' || e.error === 'aborted') return;
     const sabab = {
       'not-allowed': 'Mikrofonga ruxsat berilmadi.',
+      'audio-capture': "Mikrofon band yoki topilmadi. Boshqa ilovalarni yoping.",
       'network': "Internet bilan muammo bor.",
       'language-not-supported': "Bu brauzerda o'zbek tili (uz-UZ) qo'llab-quvvatlanmaydi."
     };
