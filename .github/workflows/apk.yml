@@ -24,6 +24,12 @@ jobs:
           key: jarvis-imzo-1
       - name: Sahifani ilovaga qo'shish
         run: mkdir -p android/app/src/main/assets && cp index.html android/app/src/main/assets/
+      - name: Uyg'otuvchi so'z modeli
+        run: |
+          curl -fsSL --retry 3 -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+          unzip -q /tmp/model.zip -d /tmp/model
+          mv /tmp/model/vosk-model-small-en-us-0.15 android/app/src/main/assets/model-en-us
+          echo "en-us-0.15" > android/app/src/main/assets/model-en-us/uuid
       - name: APK yasash
         working-directory: android
         run: gradle assembleDebug --no-daemon

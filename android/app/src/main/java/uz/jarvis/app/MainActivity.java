@@ -21,10 +21,15 @@ public class MainActivity extends Activity {
     private SpeechRecognizer sr;
     private TextToSpeech tts;
     private String til = "tr-TR";
+    static MainActivity joriy;
+
+    // "Jarvis" deb chaqirilganda ilova ichida tinglashni boshlaydi
+    void uygon() { js("window.__uygon && window.__uygon()"); }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        joriy = this;
         web = new WebView(this);
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
@@ -50,8 +55,8 @@ public class MainActivity extends Activity {
             else tts.setLanguage(new Locale("tr", "TR"));
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}
-                @Override public void onDone(String id) { js("window.__gapTugadi()"); }
-                @Override public void onError(String id) { js("window.__gapTugadi()"); }
+                @Override public void onDone(String id) { Xizmat.band(false); js("window.__gapTugadi()"); }
+                @Override public void onError(String id) { Xizmat.band(false); js("window.__gapTugadi()"); }
             });
             yukla();
         });
@@ -102,9 +107,10 @@ public class MainActivity extends Activity {
                 if (r == null || r.isEmpty() || r.get(0).isEmpty()) return;
                 js("window.__natija(" + JSONObject.quote(r.get(0)) + "," + yakuniy + ")");
             }
-            @Override public void onResults(Bundle b) { natija(b, true); js("window.__tugadi('')"); }
+            @Override public void onResults(Bundle b) { Xizmat.band(false); natija(b, true); js("window.__tugadi('')"); }
             @Override public void onPartialResults(Bundle b) { natija(b, false); }
             @Override public void onError(int e) {
+                Xizmat.band(false);
                 String x = e == SpeechRecognizer.ERROR_NETWORK ? "network"
                         : e == SpeechRecognizer.ERROR_AUDIO ? "audio-capture"
                         : e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -126,11 +132,11 @@ public class MainActivity extends Activity {
     }
 
     class Kopruk {
-        @JavascriptInterface public void eshit() { runOnUiThread(MainActivity.this::eshitishniBoshla); }
-        @JavascriptInterface public void toxta() { runOnUiThread(MainActivity.this::tozala); }
+        @JavascriptInterface public void eshit() { Xizmat.band(true); runOnUiThread(MainActivity.this::eshitishniBoshla); }
+        @JavascriptInterface public void toxta() { Xizmat.band(false); runOnUiThread(MainActivity.this::tozala); }
         @JavascriptInterface public String ovozTili() { return til; }
-        @JavascriptInterface public void gapir(String m) { tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j"); }
-        @JavascriptInterface public void jim() { tts.stop(); }
+        @JavascriptInterface public void gapir(String m) { Xizmat.band(true); tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j"); }
+        @JavascriptInterface public void jim() { Xizmat.band(false); tts.stop(); }
         @JavascriptInterface public void och(String url) { runOnUiThread(() -> ochish(url)); }
         @JavascriptInterface public String qongiroq(String raqam) {
             return Telefon.qongiroq(MainActivity.this, raqam, raqam + " raqami");
@@ -154,6 +160,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         tozala();
         js("window.__tugadi('')");
+        Xizmat.band(false);
         Xizmat.ilovaOchiq(false);
         super.onPause();
     }
@@ -161,6 +168,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         tozala();
+        joriy = null;
+        Xizmat.band(false);
         if (tts != null) tts.shutdown();
         super.onDestroy();
     }

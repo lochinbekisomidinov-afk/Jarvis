@@ -40,6 +40,10 @@ if (window.Android) {
     document.getElementById('fonTugma').hidden = false;
     try { Android.kalit(localStorage.getItem('geminiKalit') || ''); } catch {}
   });
+  window.__uygon = () => {
+    const t = document.getElementById('tugma');
+    if (!t.textContent.includes("To'xtatish")) t.click();
+  };
   window.open = url => { Android.och(url); return {}; };
 }
 </script>

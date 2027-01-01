@@ -6,7 +6,14 @@ android {
         applicationId 'uz.jarvis.app'
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName '3.0'
+        versionCode 5
+        versionName '5.0'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
     }
+}
+
+dependencies {
+    // internetsiz, signalsiz "Jarvis" so'zini eshitish uchun
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    implementation('com.alphacephei:vosk-android:0.3.47') { transitive = false }
 }

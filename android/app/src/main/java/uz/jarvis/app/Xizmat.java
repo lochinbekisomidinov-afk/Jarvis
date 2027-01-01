@@ -23,6 +23,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.SpeechService;
+import org.vosk.android.StorageService;
 
 // Ilovadan chiqqanda ekran chetida panel. Mikrofon FAQAT tugma bosilganda ishlaydi.
 public class Xizmat extends AccessibilityService {
@@ -38,11 +42,78 @@ public class Xizmat extends AccessibilityService {
     private TextView pufak, holat;
     private final Runnable yashir = () -> { if (holat != null) holat.setVisibility(View.GONE); };
 
+    // ---------- "Jarvis" so'zini kutish (internetsiz, signalsiz) ----------
+    private Model model;
+    private SpeechService kutuvchi;
+    private static boolean ilovaBand = false;
+    private final Runnable uyqu = this::kut;
+    private final Runnable labbaydanKeyin = this::buyruqniKut;
+
+    private boolean chaqiruvYoqiq() {
+        return getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("chaqiruv", true);
+    }
+
+    // ilova o'zi tinglayotgan yoki gapirayotgan paytda mikrofon bo'shatiladi
+    static void band(boolean x) {
+        Xizmat z = joriy;
+        if (z == null) { ilovaBand = x; return; }
+        z.h.post(() -> {
+            ilovaBand = x;
+            if (x) z.kutishniToxtat(); else z.keyin(900);
+        });
+    }
+
+    private void keyin(long ms) {
+        h.removeCallbacks(uyqu);
+        h.postDelayed(uyqu, ms);
+    }
+
+    private void kutishniToxtat() {
+        h.removeCallbacks(uyqu);
+        if (kutuvchi != null) { kutuvchi.stop(); kutuvchi.shutdown(); kutuvchi = null; }
+    }
+
+    private void kut() {
+        if (model == null || kutuvchi != null || sr != null || ilovaBand || !chaqiruvYoqiq()) return;
+        if (tts != null && tts.isSpeaking()) { keyin(500); return; }
+        try {
+            final SpeechService s = new SpeechService(
+                    new Recognizer(model, 16000.0f, "[\"jarvis\", \"[unk]\"]"), 16000.0f);
+            kutuvchi = s;
+            s.startListening(new org.vosk.android.RecognitionListener() {
+                @Override public void onResult(String j) {
+                    if (s == kutuvchi && j.contains("jarvis")) uygon();
+                }
+                @Override public void onPartialResult(String j) {}
+                @Override public void onFinalResult(String j) {}
+                @Override public void onError(Exception e) { kutishniToxtat(); keyin(5000); }
+                @Override public void onTimeout() {}
+            });
+        } catch (Exception e) {
+            korsat("Mikrofonni ocha olmadim.");
+            keyin(5000);
+        }
+    }
+
+    private void uygon() {
+        kutishniToxtat();
+        javob("Labbay!");
+        h.removeCallbacks(uyqu);
+        h.postDelayed(labbaydanKeyin, 700);
+    }
+
+    private void buyruqniKut() {
+        if (tts != null && tts.isSpeaking()) { h.postDelayed(labbaydanKeyin, 200); return; }
+        if (ochiq && MainActivity.joriy != null) { MainActivity.joriy.uygon(); keyin(10000); }
+        else eshit();
+    }
+
     static void ilovaOchiq(boolean x) {
         ochiq = x;
         if (joriy == null) return;
         if (x) { joriy.tozala(); joriy.panelOl(); }
         else joriy.panelQoy();
+        joriy.keyin(900);
     }
 
     @Override protected void onServiceConnected() {
@@ -53,6 +124,9 @@ public class Xizmat extends AccessibilityService {
                 tts.setLanguage(new Locale("tr", "TR"));
         });
         if (!ochiq) panelQoy();
+        StorageService.unpack(this, "model-en-us", "model",
+                m -> { model = m; keyin(500); },
+                e -> korsat("Chaqiruv modeli yuklanmadi: " + e.getMessage()));
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
@@ -60,6 +134,8 @@ public class Xizmat extends AccessibilityService {
 
     @Override public boolean onUnbind(Intent i) {
         joriy = null;
+        kutishniToxtat();
+        h.removeCallbacks(labbaydanKeyin);
         tozala();
         panelOl();
         if (tts != null) tts.shutdown();
@@ -109,6 +185,12 @@ public class Xizmat extends AccessibilityService {
         tugmalar.setOrientation(LinearLayout.VERTICAL);
         tugmalar.setVisibility(View.GONE);
         tugmalar.addView(tugma("🎤", this::eshit));
+        tugmalar.addView(tugma("👂", () -> {
+            boolean yangi = !chaqiruvYoqiq();
+            getSharedPreferences("jarvis", MODE_PRIVATE).edit().putBoolean("chaqiruv", yangi).apply();
+            if (yangi) keyin(500); else kutishniToxtat();
+            korsat(yangi ? "Jarvis deb chaqirish yoqildi." : "Jarvis deb chaqirish o'chirildi.");
+        }));
         tugmalar.addView(tugma("➤", () -> korsat(yubor() ? "Yuborildi." : "Yuborish tugmasini topmadim.")));
         tugmalar.addView(tugma("←", () -> performGlobalAction(GLOBAL_ACTION_BACK)));
         tugmalar.addView(tugma("🏠", () -> performGlobalAction(GLOBAL_ACTION_HOME)));
@@ -175,6 +257,7 @@ public class Xizmat extends AccessibilityService {
     }
 
     private void eshit() {
+        kutishniToxtat();
         tozala();
         if (tts != null) tts.stop();
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { korsat("Nutqni tanish xizmati topilmadi."); return; }
@@ -183,13 +266,14 @@ public class Xizmat extends AccessibilityService {
             @Override public void onResults(Bundle b) {
                 ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 tozala();
+                keyin(1200);
                 if (r != null && !r.isEmpty()) buyruq(r.get(0));
             }
             @Override public void onPartialResults(Bundle b) {
                 ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (r != null && !r.isEmpty()) korsat(r.get(0));
             }
-            @Override public void onError(int e) { tozala(); korsat("Eshitmadim. Mikrofonni qayta bosing."); }
+            @Override public void onError(int e) { tozala(); keyin(800); korsat("Eshitmadim. Jarvis deng yoki mikrofonni bosing."); }
             @Override public void onReadyForSpeech(Bundle b) { korsat("Gapiring..."); }
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float v) {}
@@ -207,6 +291,8 @@ public class Xizmat extends AccessibilityService {
 
     private void javob(String m) {
         korsat(m);
+        kutishniToxtat();
+        keyin(1500);
         if (tts != null) tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "j");
     }
 
