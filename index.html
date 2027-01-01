@@ -315,13 +315,14 @@ async function aiSora(savol) {
   const men = navbat;
   matn.textContent = `Siz: ${savol} | O'ylayapman...`;
   const savolQismi = { role: 'user', parts: [{ text: savol }] };
-  let javob = '', holat = 0;
-  try {
-    for (const model of MODELLAR) {
+  let javob = '', holat = 0, sabab = '';
+  // tez model birinchi; biri ishlamasa (xato yoki kechikish) keyingisi sinaladi
+  for (const model of [...MODELLAR].reverse()) {
+    try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kalit },
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(30000),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
             `Sening isming Jarvis, ovozli yordamchisan. Foydalanuvchi: ${ismOl() || "noma'lum"}. ` +
@@ -330,13 +331,17 @@ async function aiSora(savol) {
         })
       });
       holat = r.status;
-      if (!r.ok) continue; // keyingi modelni sinaymiz
+      if (!r.ok) {
+        sabab = (await r.json().catch(() => null))?.error?.message || '';
+        continue;
+      }
       const d = await r.json();
       javob = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought)
         .map(p => p.text || '').join('').replace(/[*#`_]/g, '').trim();
       if (javob) break;
-    }
-  } catch { holat = 0; }
+      sabab = "bo'sh javob keldi";
+    } catch (x) { holat = 0; sabab = `${x.name}: ${x.message}`; }
+  }
   oylayapti = false;
   if (men !== navbat) return; // foydalanuvchi to'xtatgan
   if (javob) {
@@ -346,9 +351,10 @@ async function aiSora(savol) {
   } else {
     gapir(holat === 429 ? "Bepul limit tugadi. Birozdan keyin so'rang."
       : [400, 401, 403].includes(holat) ? "Kalit ishlamadi. Uni qayta kiriting."
-      : "Javob ololmadim. Internetni tekshiring.");
+      : "Javob ololmadim.");
   }
-  matn.textContent = `Siz: ${savol} | Jarvis: ${matn.textContent}`;
+  matn.textContent = `Siz: ${savol} | Jarvis: ${matn.textContent}` +
+    (javob ? '' : ` [Xato ${holat}: ${sabab.slice(0, 160)}]`);
 }
 
 function buyruq(gap) {
