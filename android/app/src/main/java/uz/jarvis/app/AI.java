@@ -8,17 +8,20 @@ import org.json.*;
 final class AI {
     static String sora(String kalit, String savol) {
         if (kalit.isEmpty()) return "Tushunmadim. Savollar uchun ilovada AI kalitni kiriting.";
+        boolean batafsil = savol.toLowerCase().contains("batafsil");
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
+                    "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + (batafsil ? "gemini-3.8-flash" : "gemini-3.5-flash-lite") + ":generateContent")
                     .openConnection();
             c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
+            c.setReadTimeout(60000);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("x-goog-api-key", kalit);
             JSONObject tizim = new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text",
-                    "Sening isming Jarvis. Faqat o'zbek tilida, 1-2 qisqa gap bilan, oddiy matnda javob ber. "
+                    "Sening isming Jarvis. Faqat o'zbek tilida, oddiy matnda javob ber. "
+                    + (batafsil ? "Batafsil va aniq tushuntir, 6-10 gap. " : "1-2 qisqa gap bilan javob ber. ")
                     + "Ilova maxsus buyruqlar bilan bularni bajaradi: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman. "
                     + "Sen hozir javob berayotganingda amal bajarilmaydi, shuning uchun bajardim dema.")));
             JSONObject s = new JSONObject().put("role", "user")

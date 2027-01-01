@@ -247,7 +247,7 @@ public class Xizmat extends AccessibilityService {
         holat.setText(m);
         holat.setVisibility(View.VISIBLE);
         h.removeCallbacks(yashir);
-        h.postDelayed(yashir, 7000);
+        h.postDelayed(yashir, Math.max(7000, m.length() * 80));
     }
 
     // ---------- Tinglash va javob ----------

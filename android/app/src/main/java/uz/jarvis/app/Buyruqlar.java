@@ -30,6 +30,9 @@ final class Buyruqlar {
         String t = tozala(gap);
         Matcher m;
 
+        // "batafsil" savollari to'g'ridan-to'g'ri sun'iy intellektga boradi
+        if (t.contains("batafsil")) return null;
+
         // "nima qila olasan", "qo'lingdan nimalar keladi"
         if (top(t, "nima\\S*\\s+qila ol|qo'ling\\S*\\s+nima|nima\\S*\\s+.*qo'ling") != null)
             return "Men bajara olaman: qo'ng'iroq qilish, Telegram va SMS xabar tayyorlash, ilovalarni ochish, chiroqni yoqish. Orqa fon rejimida yana ekrandagi tugmani bosish, yozish, sahifani surish va orqaga qaytish. Savollarga ham javob beraman.";
