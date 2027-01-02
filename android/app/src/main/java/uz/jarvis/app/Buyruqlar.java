@@ -68,6 +68,9 @@ final class Buyruqlar {
                     : "Kimga qo'ng'iroq qilay? Ism yoki raqam ayting.";
         }
 
+        // "sardorga sms yubor salom" ham "sms yoz" bilan bir xil
+        if (t.contains("sms")) t = t.replaceAll("\\b(yubor|jo'nat)(ing)?\\b", "yoz");
+
         // "sardorga telegramdan yoz", "telegramda sardorga salom deb yoz", "aliga sms yoz salom"
         if (!t.startsWith("yoz ") && top(t, "\\b(yoz\\b|yozib yubor|xabar\\b)") != null) {
             boolean telegram = t.contains("telegram");
@@ -86,7 +89,7 @@ final class Buyruqlar {
             }
         }
 
-        if (t.matches("yubor(ish)?|jo'nat(ish)?")) {
+        if (t.matches("((shu )?(sms|xabar)(ni)?( xabar(ni)?)? )?(yubor|jo'nat)(ish|ing|ib yubor)?")) {
             if (xz == null) return FON_KERAK;
             return xz.yubor() ? "Yuborildi." : "Yuborish tugmasini topmadim.";
         }
